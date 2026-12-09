@@ -121,20 +121,19 @@ void fm_parametrizer(){
   TF1* f_par2_trend = nullptr;
   if (distribution == "lognormal") {
     g_par1->SetTitle("log(MPV) vs Expected Photons;#Expected Photons;log(MPV)");
-    f_par1_trend = new TF1("f_par1_trend", "[0]+[1]*log(x+[2])", 0., 2000);
+    f_par1_trend = new TF1("f_par1_trend", "[0]+[1]*log(x)", 0., 2000);
     f_par1_trend->SetParNames("C","A","x_{0}");
     f_par1_trend->SetParameters(-0.5,1.2,1.0);  
     f_par1_trend->SetParLimits(1, 0.2, 2.0);
-    f_par1_trend->SetParLimits(2, 0.0, 10.0);
   
     g_par2->SetTitle("#sigma vs Expected Photons;#Expected Photons;#sigma");
     // f_par2_trend = new TF1("f_par2_trend","([0] + [1]*x + [2]*x*x)/(1 + [3]*x + [4]*x*x)", 0., 2000);
     // f_par2_trend->SetParameters(0.6, 0.01,0.0001,0.05,0.0002);
     // f_par2_trend->SetParLimits(2,0,10);    
     // f_par2_trend->SetParLimits(4,0,10);   
-    f_par2_trend = new TF1("f_par2_trend", "[0]+[1]*exp([2]*(x-[3]))", 0., 2000);
-    f_par2_trend->SetParNames("C","A","#lambda","b");
-    f_par2_trend->SetParameters(g_par2->Eval(fit_trend_up), 0.5, -0.03, -9);
+    f_par2_trend = new TF1("f_par2_trend", "[0]+[1]*exp([2]*x)", 0., 2000);
+    f_par2_trend->SetParNames("C","A","#lambda");
+    f_par2_trend->SetParameters(g_par2->Eval(fit_trend_up), 0.5, -0.03);
     f_par2_trend->SetParLimits(0, g_par2->Eval(fit_trend_up)*0.7, g_par2->Eval(fit_trend_up)*1.5);
     // f_par2_trend->SetParLimits(1, 0.0, 5.0);
     // f_par2_trend->SetParLimits(2, -0.01, 0.0);

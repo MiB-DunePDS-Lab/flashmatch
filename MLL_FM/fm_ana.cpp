@@ -313,6 +313,7 @@ void fm_ana(){
       if (delta_time < 0) continue; // Skip combinations where TPC time is before PDS time
       
       std::vector<float> fake_reco_terms, fake_noreco_terms;
+      if (loop_on_tpc_clusters) x_sign = (geom_identifier == "dune10kt" && fake_vertex_infos[i].x <= 0) ? -1. : 1.;
       float fake_NLL = (loop_on_tpc_clusters) ? likelihood_computer.GetLikelihoodMatch(fake_tpc_clusters[i], true_pds_cluster, fake_reco_terms, fake_noreco_terms, x_sign) :
                                                 likelihood_computer.GetLikelihoodMatch(true_tpc_cluster, fake_pds_clusters[i], fake_reco_terms, fake_noreco_terms, x_sign);
 
@@ -351,9 +352,10 @@ void fm_ana(){
         std::cout << "Warneeeng: Fake log-likelihood is equal to true log-likelihood!" << std::endl;
         std::cout << fake_NLL << std::endl;
       }
-      h_nmismatch->Fill(n_mismatch);
     }
 
+    h_nmismatch->Fill(n_mismatch);
+    
     // --- Rotate the vectors to keep the last element as the current true cluster
     std::rotate(fake_pds_clusters.begin(), fake_pds_clusters.begin()+1, fake_pds_clusters.end());
     std::rotate(fake_tpc_clusters.begin(), fake_tpc_clusters.begin()+1, fake_tpc_clusters.end());

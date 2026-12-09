@@ -36,7 +36,7 @@ void fm_calibrator(){
   
   // --- EXTRA VARIABLES -------------------------------------------------------
   std::vector<std::tuple<float, float, float, float>> true_calib_info; // 
-  float drift_velocity = 360./2244.44; // HARD CODED: Drift velocity in cm/tick
+  float drift_velocity = 0.1603963; // HARD CODED: Drift velocity in cm/tick
 
   ana_file_name = input_dir+ana_file_name;
   if(!std::filesystem::exists(ana_file_name)) {

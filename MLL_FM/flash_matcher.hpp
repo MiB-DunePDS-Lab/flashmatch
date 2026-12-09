@@ -116,6 +116,7 @@ public:
   float noreco_term_max  = 0.;
   float noreco_term_min  = 0.;
   float exp_ph_sum = 0.;
+  float exp_ph_w = 0.;
   float nhit_expected = 0.;
 
   std::string calib_method = "true_energy"; // "true_energy" or "charge"
@@ -375,6 +376,7 @@ EnergyFitResult FitEnergyMinuit(
       //                                                             // and just assume that the hit probability is 1 for very high expected PE.
       if (P_hit_mu <= 0.) P_hit_mu = 1.e-6;
       if (P_hit_mu >= 1.) P_hit_mu = 1. - 1.e-6;
+      exp_ph_w += exp_ph*P_hit_mu;
 
       reco_pe = pds_cluster.reco_pes.at(idx_opdet);
 

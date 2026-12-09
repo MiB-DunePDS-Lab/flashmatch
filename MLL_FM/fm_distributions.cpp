@@ -28,7 +28,7 @@ void fm_distributions(){
   float min_visibility             = mll_conf.min_visibility;
   float fiducial_cut               = mll_conf.yz_fiducial_cut;
   float x_cut                      = mll_conf.x_fiducial_cut;
-  float electron_lifetime         = mll_conf.electron_lifetime;
+  float electron_lifetime          = mll_conf.electron_lifetime;
   std::string calib_method         = mll_conf.calib_method;
   float LY_times_PDE               = light_yield * arapuca_pde; // Light yield times the arapuca pde
 
@@ -45,7 +45,7 @@ void fm_distributions(){
   // --- INPUTS ---------------------------------------------------------------
   // Calibration fit + correction lambda and drift velocity
   // The latest could be retrieved from fhicls, actually
-  TFile* calib_file = TFile::Open((input_dir+"MLL_Calibrator_"+geom_identifier+".root").c_str(), "READ");
+  TFile* calib_file = TFile::Open((input_dir+"MLL_Calibrator_"+geom_identifier+"_"+calib_method+".root").c_str(), "READ");
   TTree* calib_tree = static_cast<TTree*>(calib_file->Get("calib_tree"));
   Float_t calib_c = 0.;         Float_t calib_slope = 0.;
   Float_t drift_velocity = 0.0; Float_t corr_lambda = 0.0;

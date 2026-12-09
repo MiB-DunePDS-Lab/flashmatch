@@ -5,6 +5,59 @@
 #include <flash_matcher.hpp>
 #include <vector>
 
+double cosine_similarity(const std::vector<float>& expected,
+                         const std::vector<float>& observed){
+  if (expected.size() != observed.size() || expected.empty())
+    return 0.0;
+
+  double dot = 0.0;
+  double norm_expected = 0.0;
+  double norm_observed = 0.0;
+
+  for (std::size_t i = 0; i < expected.size(); ++i) {
+    const double e = expected[i];
+    const double o = observed[i];
+
+    dot += e * o;
+    norm_expected += e * e;
+    norm_observed += o * o;
+  }
+
+  if (norm_expected <= 0.0 || norm_observed <= 0.0)
+    return 0.0;
+
+  return dot / std::sqrt(norm_expected * norm_observed);
+}
+
+double normalized_l1_distance(const std::vector<float>& expected,
+                              const std::vector<float>& observed){
+
+  if (expected.size() != observed.size() || expected.empty())
+    return 1.0;
+
+  double sum_expected = 0.0;
+  double sum_observed = 0.0;
+
+  for (std::size_t i = 0; i < expected.size(); ++i) {
+    sum_expected += expected[i];
+    sum_observed += observed[i];
+  }
+
+  if (sum_expected <= 0.0 || sum_observed <= 0.0)
+    return 1.0;
+
+  double distance = 0.0;
+
+  for (std::size_t i = 0; i < expected.size(); ++i) {
+    const double e = expected[i] / sum_expected;
+    const double o = observed[i] / sum_observed;
+
+    distance += std::abs(e - o);
+  }
+
+  return 0.5 * distance;
+}
+
 struct Row{
   // Event
   int event_id, label;
@@ -13,13 +66,16 @@ struct Row{
   float reco_term_mean, reco_term_std, reco_term_max, reco_term_min;
   float noreco_term_mean, noreco_term_std, noreco_term_max, noreco_term_min;
   float exp_ph_sum, nhit_expected;
+  float exp_ph_w;
   float time_diff;
   float exp_reco_ratio;
+  float exp_reco_ratio_weighted;
   float nhits_expnhits_ratio;
   float exp_close_totalpe_ratio;
   float close_nhits_exp_ratio;
   float exp_near_totalpe_ratio;
   float near_nhits_exp_ratio;
+  float cos_sim, l1_dist;
   // TPC
   float charge, max_charge, y_reco, z_reco;
   int charge_nhits;
@@ -74,7 +130,7 @@ void fm_maker(){
   DuneGeom geom = load_dune_geom("./configs/"+geom_identifier+".json");
 
   // --- INPUTS ---------------------------------------------------------------
-  TFile* calib_file = TFile::Open((input_dir+"MLL_Calibrator_"+geom_identifier+".root").c_str(), "READ");
+  TFile* calib_file = TFile::Open((input_dir+"MLL_Calibrator_"+geom_identifier+"_"+calib_method+".root").c_str(), "READ");
   TTree* calib_tree = static_cast<TTree*>(calib_file->Get("calib_tree"));
   Float_t calib_c = 0.;         Float_t calib_slope = 0.;
   Float_t drift_velocity = 0.0; Float_t corr_lambda = 0.0;
@@ -180,14 +236,18 @@ void fm_maker(){
   feature_tree->Branch("noreco_term_max", &r.noreco_term_max, "noreco_term_max/F");
   feature_tree->Branch("noreco_term_min", &r.noreco_term_min, "noreco_term_min/F");
   feature_tree->Branch("exp_ph_sum", &r.exp_ph_sum, "exp_ph_sum/F");
+  feature_tree->Branch("exp_ph_w", &r.exp_ph_w, "exp_ph_w/F");
   feature_tree->Branch("nhit_expected", &r.nhit_expected, "nhit_expected/F");
   feature_tree->Branch("time_diff", &r.time_diff, "time_diff/F");
   feature_tree->Branch("exp_reco_ratio", &r.exp_reco_ratio, "exp_reco_ratio/F");
+  feature_tree->Branch("exp_reco_ratio_weighted", &r.exp_reco_ratio_weighted, "exp_reco_ratio_weighted/F");
   feature_tree->Branch("nhits_expnhits_ratio", &r.nhits_expnhits_ratio, "nhits_expnhits_ratio/F");
   feature_tree->Branch("exp_close_totalpe_ratio", &r.exp_close_totalpe_ratio, "exp_close_totalpe_ratio/F");
   feature_tree->Branch("close_nhits_exp_ratio", &r.close_nhits_exp_ratio, "close_nhits_exp_ratio/F");
   feature_tree->Branch("exp_near_totalpe_ratio", &r.exp_near_totalpe_ratio, "exp_near_totalpe_ratio/F");
   feature_tree->Branch("near_nhits_exp_ratio", &r.near_nhits_exp_ratio, "near_nhits_exp_ratio/F");
+  feature_tree->Branch("cos_sim", &r.cos_sim, "cos_sim/F");
+  feature_tree->Branch("l1_dist", &r.l1_dist, "l1_dist/F");
   feature_tree->Branch("charge", &r.charge, "charge/F");
   feature_tree->Branch("max_charge", &r.max_charge, "max_charge/F");
   feature_tree->Branch("y_reco", &r.y_reco, "y_reco/F");
@@ -266,6 +326,11 @@ void fm_maker(){
       pe_per_opdet.assign(AdjOpFlashPEperOpDet.begin() + idx_flash*geom.n_opdet, AdjOpFlashPEperOpDet.begin() + (idx_flash+1)*geom.n_opdet);
       ClusterPDS flash   = ClusterPDS(AdjOpFlashTime.At(idx_flash), pe_per_opdet);
       r.nll = likelihood_computer.GetLikelihoodMatch(cluster, flash, dummy_vec, dummy_vec2, 1.);
+      // check if r.nll is nan or inf,or if so, skip this flash
+      if (std::isnan(r.nll) || std::isinf(r.nll)) {
+        std::cerr << "Warning: nll is nan or inf for entry " << idx_entry << " flash " << idx_flash << std::endl;
+        continue;
+      }
       r.nhits = AdjOpFlashNHits[idx_flash];
       r.purity = AdjOpFlashY[idx_flash];
       r.flash_reco_y = AdjOpFlashRecoY[idx_flash];
@@ -290,10 +355,15 @@ void fm_maker(){
       r.noreco_term_max = likelihood_computer.noreco_term_max;
       r.noreco_term_min = likelihood_computer.noreco_term_min;
       r.exp_ph_sum = likelihood_computer.exp_ph_sum;
+      r.exp_ph_w = likelihood_computer.exp_ph_w;
       r.nhit_expected = likelihood_computer.nhit_expected;
       r.x_reco = likelihood_computer.x_reco;
 
+      r.cos_sim = cosine_similarity(likelihood_computer.exp_phs, pe_per_opdet);
+      r.l1_dist = normalized_l1_distance(likelihood_computer.exp_phs, pe_per_opdet);
+
       r.exp_reco_ratio = r.exp_ph_sum / (r.total_pe+1.e-6);
+      r.exp_reco_ratio_weighted = r.exp_ph_w / (r.total_pe+1.e-6);
       r.totalpe_nhits_ratio = r.total_pe / (r.nhits+1.e-6);
       r.nhits_expnhits_ratio = r.nhits / (r.nhit_expected+1.e-6);
       r.time_diff = *Time - AdjOpFlashTime.At(idx_flash);

@@ -72,7 +72,7 @@ void fm_Offline(){
 
   
   // --- LikelihoodComputer -----------------------------------------------------
-  TFile* calib_file = TFile::Open((input_dir+"MLL_Calibrator_"+geom_identifier+".root").c_str(), "READ");
+  TFile* calib_file = TFile::Open((input_dir+"MLL_Calibrator_"+geom_identifier+"_"+calib_method+".root").c_str(), "READ");
   TTree* calib_tree = static_cast<TTree*>(calib_file->Get("calib_tree"));
   Float_t calib_c = 0.;         Float_t calib_slope = 0.;
   Float_t drift_velocity = 0.0; Float_t corr_lambda = 0.0;
@@ -231,7 +231,7 @@ void fm_Offline(){
       float x_sign = (geom_identifier == "dune10kt" && (*TPC % 2 == 0)) ? -1. : 1.;
     
       float offline_likelihood = likelihood_computer.GetLikelihoodMatch(tpc_cluster, pds_cluster, reco_terms, noreco_terms, x_sign);
-      // offline_likelihood = offline_likelihood/(flash_nhits*flash_nhits);
+      offline_likelihood = offline_likelihood/(flash_nhits*flash_nhits);
       // offline_likelihood *= flash_fast; // Scale the likelihood by the flash fast component
 
       if (MAdjFlashPE.At(idx_flash) == *MatchedOpFlashPE && MAdjFlashTime.At(idx_flash) == *MatchedOpFlashTime){
