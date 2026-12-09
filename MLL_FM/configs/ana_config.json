@@ -1,8 +1,9 @@
 {
   "ana_file_name": "SolarNuAnaMerged.root",
   "visibility_dir": "/Users/federico/PhD/LowEnergy/flashmatch/visibility/processed/",
-  "sample_config_file": "hd_lateral_nuecc_with_bkg.json",
+  "sample_config_file": "./hd_central_nuecc_ideal_clusters_and_flashes_1p5PE_no_bkg.json",
   "q_cut_high": 70000.0,
+  "electron_lifetime": 11400,
   "fit_Qcorr_Etrue_low": 5,
   "fit_Qcorr_Etrue_up": 30,
   "pe_up": 300,
@@ -15,5 +16,6 @@
   "apply_cut": true,
   "n_combinations": 10,
   "loop_on_tpc_clusters": true,
-  "use_preselection": true
+  "use_preselection": true,
+  "calib_method": "charge"
 }

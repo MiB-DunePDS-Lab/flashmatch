@@ -3,7 +3,7 @@
   "geom_identifier": "dune10kt",
   "distribution": "lognormal",
   "fit_trend_low": 20,
-  "fit_trend_up": 70,
+  "fit_trend_up": 63,
   "trend_thr": 60,
   "q_cut_low": 150.0,
   "apply_cut" :true
