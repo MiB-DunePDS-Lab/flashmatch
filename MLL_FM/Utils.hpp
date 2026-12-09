@@ -54,7 +54,7 @@ inline std::vector<size_t> take_max_charge_indices(TTree* tree,
     size_t max_charge_index = i;
     size_t j=i+1;
     while(j<Events.size() && Events[j] == Events[i]){
-      if (Charges[j]>Charges[i]) max_charge_index = j;
+      if (Charges[j]>Charges[max_charge_index]) max_charge_index = j;
       j++;
     }
     MaxChargeIndxs.push_back(max_charge_index);
