@@ -272,6 +272,12 @@ struct MLLConfigs{
   bool loop_on_tpc_clusters;
   bool use_preselection;
   std::string calib_method; // charge or true_energy
+  // Feature-maker windows and thresholds (optional in the json, defaults below)
+  float close_abs_dt      = 2.0;  // |dt| < close_abs_dt -> "close" flashes [us]
+  float near_dt_min       = -0.2; // near_dt_min < dt < near_dt_max -> "near" flashes [us]
+  float near_dt_max       = 4.0;
+  float hit_exp_threshold = 1.5;  // expected PE above which an opdet counts in nhit_expected
+  int min_flash_nhits     = 0;    // offline cut: candidate flashes need NHits >= this (0 = no cut)
 };
 
 inline MLLConfigs load_ana_config(const std::string &filename){
@@ -301,8 +307,20 @@ inline MLLConfigs load_ana_config(const std::string &filename){
   config.loop_on_tpc_clusters = j.at("loop_on_tpc_clusters").get<bool>();
   config.use_preselection     = j.at("use_preselection").get<bool>();
   config.calib_method         = j.at("calib_method").get<std::string>();
+  config.close_abs_dt         = j.value("close_abs_dt", config.close_abs_dt);
+  config.near_dt_min          = j.value("near_dt_min", config.near_dt_min);
+  config.near_dt_max          = j.value("near_dt_max", config.near_dt_max);
+  config.hit_exp_threshold    = j.value("hit_exp_threshold", config.hit_exp_threshold);
+  config.min_flash_nhits      = j.value("min_flash_nhits", config.min_flash_nhits);
 
   return config;
+}
+
+// Drift direction of a cluster from its (reconstructed) TPC index.
+// In dune10kt even TPCs sit at x < 0 of the APA (checked on MC: ~98% agreement
+// with sign(x_true) for the max-charge cluster); VD drifts in a single direction.
+inline float drift_sign(const std::string& geom_identifier, int tpc){
+  return (geom_identifier == "dune10kt" && tpc % 2 == 0) ? -1. : 1.;
 }
 
 struct SampleConfigs{

@@ -16,12 +16,11 @@ from pathlib import Path
 import lightgbm as lgb
 import numpy as np
 import pandas as pd
-import uproot
 
 import fm_LightGBM as fm
 
 
-RANDOM_SEED = 571
+RANDOM_SEED = fm.RANDOM_SEED
 
 
 def parse_arguments() -> argparse.Namespace:
@@ -46,45 +45,14 @@ def parse_arguments() -> argparse.Namespace:
 
 
 def load_context(config_file: Path):
-    with config_file.open("r", encoding="utf-8") as handle:
-        ana_config = json.load(handle)
-
-    config_dir = config_file.parent
-    with (config_dir / ana_config["sample_config_file"]).open(
-        "r",
-        encoding="utf-8",
-    ) as handle:
-        sample_config = json.load(handle)
-
-    geom_identifier = sample_config["geom_identifier"]
-    with (config_dir / f"{geom_identifier}.json").open(
-        "r",
-        encoding="utf-8",
-    ) as handle:
-        geometry_config = json.load(handle)
-
-    input_dir = Path(sample_config["input_dir"])
-    calib_method = ana_config["calib_method"]
-    preselection_suffix = "_preselected" if ana_config["use_preselection"] else ""
-    tag = f"{geom_identifier}_{calib_method}{preselection_suffix}"
-
-    return {
-        "input_dir": input_dir,
-        "input_file": input_dir / f"MLL_Features_{tag}.root",
-        "tag": tag,
-        "geom_identifier": geom_identifier,
-        "anode_x": float(geometry_config["anode_x"]),
-    }
+    return fm.load_context(config_file)
 
 
-def load_and_split(context: dict, seed: int):
-    dataframe = uproot.open(context["input_file"])["feature_tree"].arrays(library="pd")
-    dataframe = fm.add_relative_features(dataframe)
-    dataframe = fm.validate_input(dataframe)
-
-    train_all, validation_all, test_df = fm.split_by_event(dataframe, seed=seed)
+def load_and_split(config_file: Path, seed: int):
+    """Return the rankable development sample, the test candidates and the test events."""
+    data = fm.load_dataset(config_file, seed)
     development_df = pd.concat(
-        [train_all, validation_all],
+        [data["train_all"], data["validation_all"]],
         ignore_index=True,
     )
     development_df = (
@@ -93,7 +61,7 @@ def load_and_split(context: dict, seed: int):
         .reset_index(drop=True)
     )
     development_df = fm.keep_rankable_events(development_df)
-    return development_df, test_df
+    return development_df, data["test_df"], data["test_events"]
 
 
 def cv_curve(cv_history: dict, metric: str) -> list[float]:
@@ -115,7 +83,8 @@ def performance_text(
         f"LightGBM version: {lgb.__version__}",
         f"Final boosting iterations: {best_iteration}",
         f"Development events (rankable): {development_df['event_id'].nunique()}",
-        f"Test events (all): {test_df['event_id'].nunique()}",
+        f"Test events (all signal clusters): {len(summary)}",
+        f"Test events with candidates: {test_df['event_id'].nunique()}",
         f"CV top-1 efficiency: {optimization['best_metrics']['top1_any_mean']:.6f} "
         f"+/- {optimization['best_metrics']['top1_any_std']:.6f}",
         f"CV NDCG@1: {optimization['best_metrics']['ndcg1_mean']:.6f} "
@@ -169,7 +138,7 @@ def main() -> None:
             "The FEATURES list differs from the one used during optimization."
         )
 
-    development_df, test_df = load_and_split(context, args.seed)
+    development_df, test_df, test_events = load_and_split(Path(args.config), args.seed)
     best_iteration = int(optimization["best_iteration"])
     parameters = optimization["best_parameters"].copy()
 
@@ -203,6 +172,7 @@ def main() -> None:
         test_df,
         context["geom_identifier"],
         context["anode_x"],
+        test_events,
     )
 
     shap_df, explanation, shap_values = fm.calculate_shap(model, test_df)

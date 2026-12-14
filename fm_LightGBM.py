@@ -148,29 +148,117 @@ def add_relative_features(df: pd.DataFrame) -> pd.DataFrame:
     return df
 
 
-def split_by_event(
-    df: pd.DataFrame,
+def split_event_ids(
+    event_ids: np.ndarray,
     seed: int = RANDOM_SEED,
-) -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
-    """Shuffle and split complete event groups into train/validation/test."""
+) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Shuffle event ids and cut them into train/validation/test."""
     fractions_sum = TRAIN_FRACTION + VALIDATION_FRACTION + TEST_FRACTION
     if not np.isclose(fractions_sum, 1.0):
         raise ValueError(f"Split fractions sum to {fractions_sum}, not 1")
 
-    events = df["event_id"].drop_duplicates().to_numpy()
-    events = np.random.default_rng(seed).permutation(events)
-
+    events = np.random.default_rng(seed).permutation(np.unique(event_ids))
     n_train = int(len(events) * TRAIN_FRACTION)
     n_val = int(len(events) * VALIDATION_FRACTION)
-    train_events = events[:n_train]
-    val_events = events[n_train:n_train + n_val]
-    test_events = events[n_train + n_val:]
+    return events[:n_train], events[n_train:n_train + n_val], events[n_train + n_val:]
 
-    def take(event_ids: np.ndarray) -> pd.DataFrame:
-        subset = df[df["event_id"].isin(event_ids)].copy()
+
+def split_by_event(
+    df: pd.DataFrame,
+    seed: int = RANDOM_SEED,
+    event_ids: np.ndarray | None = None,
+) -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
+    """Shuffle and split complete event groups into train/validation/test.
+
+    ``event_ids`` is the population to split (normally every max-charge cluster
+    from event_tree, including those without candidates); by default the
+    events present in ``df``.
+    """
+    if event_ids is None:
+        event_ids = df["event_id"].to_numpy()
+    train_events, val_events, test_events = split_event_ids(event_ids, seed)
+
+    def take(ids: np.ndarray) -> pd.DataFrame:
+        subset = df[df["event_id"].isin(ids)].copy()
         return subset.sort_values("event_id", kind="stable").reset_index(drop=True)
 
     return take(train_events), take(val_events), take(test_events)
+
+
+def load_context(config_file: Path | str = "./configs/ana_config.json") -> dict:
+    """Resolve sample, geometry and file names from the analysis configuration."""
+    config_file = Path(config_file)
+    with config_file.open("r", encoding="utf-8") as handle:
+        ana_config = json.load(handle)
+    config_dir = config_file.parent
+    with (config_dir / ana_config["sample_config_file"]).open("r", encoding="utf-8") as handle:
+        sample_config = json.load(handle)
+    geom_identifier = sample_config["geom_identifier"]
+    with (config_dir / f"{geom_identifier}.json").open("r", encoding="utf-8") as handle:
+        geometry_config = json.load(handle)
+
+    input_dir = Path(sample_config["input_dir"])
+    preselection_suffix = "_preselected" if ana_config["use_preselection"] else ""
+    tag = f"{geom_identifier}_{ana_config['calib_method']}{preselection_suffix}"
+    return {
+        "input_dir": input_dir,
+        "input_file": input_dir / f"MLL_Features_{tag}.root",
+        "tag": tag,
+        "geom_identifier": geom_identifier,
+        "anode_x": float(geometry_config["anode_x"]),
+    }
+
+
+def load_event_table(input_file: Path, df: pd.DataFrame) -> pd.DataFrame:
+    """One row per max-charge cluster (the efficiency denominator).
+
+    Feature files written before event_tree existed fall back to the events
+    that have candidates, which overestimates end-to-end efficiencies.
+    """
+    with uproot.open(input_file) as handle:
+        if "event_tree" in handle:
+            return handle["event_tree"].arrays(library="pd")
+    print("WARNING: no event_tree in the feature file; events without candidates "
+          "are missing from all efficiency denominators")
+    first = df.groupby("event_id", sort=True).first()
+    return pd.DataFrame({
+        "event_id": first.index.to_numpy(),
+        "x_true": first["x_true"].to_numpy(),
+        "e_true": first["e_true"].to_numpy(),
+        "n_candidates": df.groupby("event_id", sort=True).size().to_numpy(),
+    })
+
+
+def load_dataset(
+    config_file: Path | str = "./configs/ana_config.json",
+    seed: int = RANDOM_SEED,
+) -> dict:
+    """Read features and events, add relative features and split by event.
+
+    Returns a dict with the context (see load_context), the full feature
+    dataframe ``df``, the event table ``events``, the candidate dataframes
+    ``train_all``, ``validation_all``, ``test_df`` and the event tables
+    ``train_events``, ``validation_events``, ``test_events``.
+    """
+    context = load_context(config_file)
+    df = uproot.open(context["input_file"])["feature_tree"].arrays(library="pd")
+    events = load_event_table(context["input_file"], df)
+    df = add_relative_features(df)
+    df = validate_input(df)
+
+    split_ids = split_event_ids(events["event_id"].to_numpy(), seed)
+    data = {"context": context, "df": df, "events": events}
+    for name, ids in zip(("train", "validation", "test"), split_ids):
+        subset = df[df["event_id"].isin(ids)]
+        data[f"{name}_all" if name != "test" else "test_df"] = (
+            subset.sort_values("event_id", kind="stable").reset_index(drop=True)
+        )
+        data[f"{name}_events"] = (
+            events[events["event_id"].isin(ids)]
+            .sort_values("event_id", kind="stable")
+            .reset_index(drop=True)
+        )
+    return data
 
 
 def keep_rankable_events(df: pd.DataFrame) -> pd.DataFrame:
@@ -256,8 +344,14 @@ def make_event_summary(
     test_df: pd.DataFrame,
     geom_identifier: str,
     anode_x: float,
+    events: pd.DataFrame | None = None,
 ) -> pd.DataFrame:
-    """Build one row per test event with selections from all algorithms."""
+    """Build one row per test event with selections from all algorithms.
+
+    With ``events`` (the event table of the same sample), events without any
+    candidate flash are included as failures of every method, so end-to-end
+    efficiencies are normalised to all signal clusters.
+    """
     rows = []
     for event_id, group in test_df.groupby("event_id", sort=False):
         model = group.loc[group["score"].idxmax()]
@@ -288,6 +382,26 @@ def make_event_summary(
             "nll_absx_residual": abs(float(nll["x_reco"])) - abs(x_true),
             "oracle_absx_residual": abs(float(oracle["x_reco"])) - abs(x_true),
         })
+
+    if events is not None:
+        with_candidates = set(test_df["event_id"].unique())
+        for _, event in events.iterrows():
+            if event["event_id"] in with_candidates:
+                continue
+            x_true = float(event["x_true"])
+            drift = abs(x_true) if geom_identifier == "dune10kt" else abs(float(anode_x) - x_true)
+            row = {
+                "event_id": event["event_id"],
+                "x_true": x_true,
+                "drift": drift,
+                "e_true": float(event["e_true"]),
+                "n_candidates": 0,
+            }
+            for method in ("model", "maxpe", "nll", "oracle"):
+                row[f"{method}_any"] = 0
+                row[f"{method}_target"] = 0
+                row[f"{method}_absx_residual"] = np.nan
+            rows.append(row)
     return pd.DataFrame(rows)
 
 
@@ -782,7 +896,8 @@ def print_and_save_performance(
         f"Best iteration: {model.best_iteration}",
         f"Train events (rankable): {train_df['event_id'].nunique()}",
         f"Validation events (rankable): {val_df['event_id'].nunique()}",
-        f"Test events (all): {test_df['event_id'].nunique()}",
+        f"Test events (all signal clusters): {len(summary)}",
+        f"Test events with candidates: {test_df['event_id'].nunique()}",
         f"Test oracle coverage (label > 0): {summary['oracle_any'].mean():.6f}",
         f"Test oracle coverage (label = 2): {summary['oracle_target'].mean():.6f}",
     ]
@@ -807,35 +922,25 @@ def print_and_save_performance(
 # check whether it exists an event with label = 1 but without label = 2
 
 def main() -> None:
-    with open("./configs/ana_config.json", "r", encoding="utf-8") as handle:
-        ana_config = json.load(handle)
-    sample_config_file = ana_config["sample_config_file"]
-    use_preselection = ana_config["use_preselection"]
-    calib_method = ana_config["calib_method"]
-
-    with open("./configs/" + sample_config_file, "r", encoding="utf-8") as handle:
-        sample_config = json.load(handle)
-    input_dir = Path(sample_config["input_dir"])
-    geom_identifier = sample_config["geom_identifier"]
-
-    with open(f"./configs/{geom_identifier}.json", "r", encoding="utf-8") as handle:
-        dune_geom_config = json.load(handle)
-    anode_x = float(dune_geom_config["anode_x"])
+    data = load_dataset()
+    context = data["context"]
+    geom_identifier = context["geom_identifier"]
+    anode_x = context["anode_x"]
     print(f"Using geometry: {geom_identifier}, anode_x = {anode_x} cm")
+    output_base = context["input_dir"] / f"MLL_LightGBM_{context['tag']}"
 
-    preselection_suffix = "_preselected" if use_preselection else ""
-    tag = f"{geom_identifier}_{calib_method}{preselection_suffix}"
-    input_file = input_dir / f"MLL_Features_{tag}.root"
-    output_base = input_dir / f"MLL_LightGBM_{tag}"
+    df = data["df"]
+    label_1_without_label_2 = df.groupby("event_id")["my_label"].apply(
+        lambda x: (1 in x.values) and (2 not in x.values)
+    )
+    if label_1_without_label_2.any():
+        # Physical case: the target (cheat) flash fails the preselection while
+        # another flash with purity > 0 passes. Kept: correct for "any", a
+        # failure for "target".
+        print(f"WARNING: {int(label_1_without_label_2.sum())} events have a label-1 "
+              "candidate but no label-2 candidate (target flash not preselected)")
 
-    df = uproot.open(input_file)["feature_tree"].arrays(library="pd")
-    check_label_1_without_label_2 = lambda df: any((df.groupby("event_id")["my_label"].apply(lambda x: (1 in x.values) and (2 not in x.values))))
-    if check_label_1_without_label_2(df):
-        raise ValueError("ATTENCAO: There exists an event with label = 1 but without label = 2. Please check the input data.")
-    df = add_relative_features(df)
-    df = validate_input(df)
-
-    train_all, validation_all, test_df = split_by_event(df)
+    train_all, validation_all, test_df = data["train_all"], data["validation_all"], data["test_df"]
     train_df = keep_rankable_events(train_all)
     val_df = keep_rankable_events(validation_all)
     print(
@@ -874,7 +979,7 @@ def main() -> None:
 
     test_df = test_df.copy()
     test_df["score"] = model.predict(test_df[FEATURES], num_iteration=model.best_iteration)
-    event_summary = make_event_summary(test_df, geom_identifier, anode_x)
+    event_summary = make_event_summary(test_df, geom_identifier, anode_x, data["test_events"])
 
     shap_df, explanation, shap_values = calculate_shap(model, test_df)
     mean_abs_shap = np.mean(np.abs(shap_values), axis=0)

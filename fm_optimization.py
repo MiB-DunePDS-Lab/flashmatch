@@ -18,13 +18,12 @@ from pathlib import Path
 import lightgbm as lgb
 import numpy as np
 import pandas as pd
-import uproot
 from sklearn.model_selection import ParameterSampler
 
 import fm_LightGBM as fm
 
 
-RANDOM_SEED = 571
+RANDOM_SEED = fm.RANDOM_SEED
 N_FOLDS = 5
 N_RANDOM_TRIALS = 100
 NUM_BOOST_ROUND = 2000
@@ -32,11 +31,11 @@ EARLY_STOPPING_ROUNDS = 50
 
 # LABEL_GAIN is kept fixed because it defines the meaning of the relevance
 # labels.  It should not be mixed with ordinary regularisation tuning.
-LABEL_GAIN = [0, 2, 3]
+LABEL_GAIN = fm.LABEL_GAIN
 
 SEARCH_SPACE = {
-    "num_leaves": [7, 15, 31, 63, 127,],
-    "min_data_in_leaf": [100, 200, 400, 800, 1200],
+    "num_leaves": [7, 15, 31, 63, 127, 255],
+    "min_data_in_leaf": [50, 100, 200, 400, 800, 1200],
     "learning_rate": [0.03, 0.05, 0.08],
     "feature_fraction": [0.60, 0.70, 0.85, 1.00],
     "bagging_fraction": [0.70, 0.80, 0.90, 1.00],
@@ -84,30 +83,13 @@ def parse_arguments() -> argparse.Namespace:
 
 
 def load_analysis_data(config_file: Path, seed: int):
-    with config_file.open("r", encoding="utf-8") as handle:
-        ana_config = json.load(handle)
-
-    config_dir = config_file.parent
-    with (config_dir / ana_config["sample_config_file"]).open(
-        "r",
-        encoding="utf-8",
-    ) as handle:
-        sample_config = json.load(handle)
-
-    input_dir = Path(sample_config["input_dir"])
-    geom_identifier = sample_config["geom_identifier"]
-    calib_method = ana_config["calib_method"]
-    preselection_suffix = "_preselected" if ana_config["use_preselection"] else ""
-    tag = f"{geom_identifier}_{calib_method}{preselection_suffix}"
-    input_file = input_dir / f"MLL_Features_{tag}.root"
-
-    dataframe = uproot.open(input_file)["feature_tree"].arrays(library="pd")
-    dataframe = fm.add_relative_features(dataframe)
-    dataframe = fm.validate_input(dataframe)
-
-    train_all, validation_all, test_df = fm.split_by_event(dataframe, seed=seed)
+    data = fm.load_dataset(config_file, seed)
+    input_file = data["context"]["input_file"]
+    input_dir = data["context"]["input_dir"]
+    tag = data["context"]["tag"]
+    test_df = data["test_df"]
     development_df = pd.concat(
-        [train_all, validation_all],
+        [data["train_all"], data["validation_all"]],
         ignore_index=True,
     )
     development_df = (

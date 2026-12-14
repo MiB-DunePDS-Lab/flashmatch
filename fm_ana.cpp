@@ -37,15 +37,12 @@ void fm_ana(){
   
 
   // --- INPUTS ---------------------------------------------------------------
-  TFile* calib_file = TFile::Open((input_dir+"MLL_Calibrator_"+geom_identifier+"_"+calib_method+".root").c_str(), "READ");
-  TTree* calib_tree = static_cast<TTree*>(calib_file->Get("calib_tree"));
-  Float_t calib_c = 0.;         Float_t calib_slope = 0.;
-  Float_t drift_velocity = 0.0; Float_t corr_lambda = 0.0;
-  calib_tree->SetBranchAddress("calib_c", &calib_c); 
-  calib_tree->SetBranchAddress("calib_slope", &calib_slope);
-  calib_tree->SetBranchAddress("drift_velocity", &drift_velocity);
-  calib_tree->SetBranchAddress("corr_lambda", &corr_lambda);
-  calib_tree->GetEntry(0);
+  LikelihoodSetup setup = make_likelihood_computer(mll_conf, sample_conf, geom);
+  LikelihoodComputer& likelihood_computer = *setup.computer;
+  TFile* calib_file      = setup.calib_file;
+  TGraphErrors* g_par1   = setup.g_par1;
+  TGraphErrors* g_par2   = setup.g_par2;
+  TH2D* h2_exp_reco      = setup.h2_exp_reco;
 
   TFile* distribution_file = TFile::Open((input_dir+"MLL_Distributions_"+geom_identifier+"_"+calib_method+".root").c_str(), "READ");
   TTree* tpc_pds_tree = static_cast<TTree*>(distribution_file->Get("tpc_pds_tree"));
@@ -71,15 +68,6 @@ void fm_ana(){
   tpc_pds_tree->SetBranchAddress("e_true", &e_true);
   tpc_pds_tree->SetBranchAddress("e_main", &e_main);
 
-  TFile* parametrizer_file  = TFile::Open((input_dir+"MLL_Parametrizer_"+geom_identifier+"_"+calib_method+".root").c_str(), "READ");
-  TF1* f_RecoExpDistr       = static_cast<TF1*>(parametrizer_file->Get("f_RecoExpDistr"));
-  TF1* f_par1_trend         = static_cast<TF1*>(parametrizer_file->Get("f_par1_trend"));
-  TF1* f_par2_trend         = static_cast<TF1*>(parametrizer_file->Get("f_par2_trend"));
-  TH2D* h2_exp_reco         = static_cast<TH2D*>(parametrizer_file->Get("h2_exp_reco"));
-  TGraphErrors* g_par1      = static_cast<TGraphErrors*>(parametrizer_file->Get("g_par1")); 
-  TGraphErrors* g_par2      = static_cast<TGraphErrors*>(parametrizer_file->Get("g_par2"));
-
-  TEfficiency* he_hit_prob = static_cast<TEfficiency*>(parametrizer_file->Get("he_hit_prob"));
 
   // --- HISTOS -----------------------------------------------------------------
   std::string loop_string = (loop_on_tpc_clusters) ? "_LoopOnTPCClusters" : "_LoopOnPDSClusters";
@@ -200,27 +188,6 @@ void fm_ana(){
                                  Form("%s;%s;%s", "h2_Ydiff_Zdiff", "Y_{True}-Y_{Reco} [cm]", "Z_{True}-Z_{Reco} [cm]"),
                                  200, -650, 650, 200, -650, 650);
 
-  // --- LikelihoodComputer -----------------------------------------------------
-  TString visibility_file_name = TString(visibility_dir+"dunevis_"+geom_identifier+".root");
-  LikelihoodComputer likelihood_computer(
-    visibility_file_name, // Visibility file name
-    geom,                 // DUNE geometry
-    drift_velocity,       // Drift velocity
-    LY_times_PDE,         // Light yield times photo detector efficiency
-    he_hit_prob,          // Hit probability function (TEfficiency)
-    f_RecoExpDistr,       // PDF for extrapolation
-    f_par1_trend,         // Trend function for par1
-    f_par2_trend,         // Trend function for par2
-    g_par1,               // Graph for par1 values
-    g_par2,               // Graph for par2 values
-    trend_thr,            // Threshold for trend
-    calib_c,              // Calibration constant
-    calib_slope,          // Calibration slope
-    corr_lambda,          // Correction lambda value
-    h2_exp_reco
-  );
-  likelihood_computer.calib_method = calib_method;
-  likelihood_computer.electron_lifetime = electron_lifetime;
 
   std::vector<float> e_trues, e_recos, e_mains;
 

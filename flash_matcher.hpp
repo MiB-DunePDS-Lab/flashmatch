@@ -121,6 +121,7 @@ public:
 
   std::string calib_method = "true_energy"; // "true_energy" or "charge"
   float electron_lifetime = 0.;
+  float hit_exp_threshold = 1.5; // expected PE above which an opdet counts in nhit_expected
  
 
   float GetLikelihoodMatchFit(const ClusterTPC& tpc_cluster,
@@ -368,7 +369,7 @@ EnergyFitResult FitEnergyMinuit(
 
       exp_ph = E_reco*LY_times_PDE*voxel_vis;
       exp_ph_sum += exp_ph;
-      if (exp_ph > 1.5) nhit_expected++; // HARD-CODED HARD CODE
+      if (exp_ph > hit_exp_threshold) nhit_expected++;
       exp_phs[idx_opdet] = exp_ph;
       if(exp_ph==0) exp_ph = E_reco*LY_times_PDE*1.e-15;
       float P_hit_mu = (exp_ph<xprob_max) ? g_he->Eval(exp_ph) : 1.; // Avoid weird extrapolation where we
@@ -489,6 +490,7 @@ private:
     noreco_term_max  = 0.;
     noreco_term_min  = 0.;
     exp_ph_sum = 0.;
+    exp_ph_w = 0.;
     nhit_expected = 0.;
   }
 
@@ -524,5 +526,78 @@ private:
   } // 
 
 }; // LikelihoodComputer
+
+
+// --- Shared setup ------------------------------------------------------------
+// Everything a macro needs to evaluate the likelihood: calibration constants,
+// parametrizer objects and the configured LikelihoodComputer. The input files
+// are left open because the ROOT objects read from them stay in use.
+struct LikelihoodSetup {
+  std::unique_ptr<LikelihoodComputer> computer;
+  TFile* calib_file = nullptr;
+  TFile* parametrizer_file = nullptr;
+  Float_t calib_c = 0., calib_slope = 0., drift_velocity = 0., corr_lambda = 0.;
+  TF1* f_RecoExpDistr = nullptr;
+  TF1* f_par1_trend = nullptr;
+  TF1* f_par2_trend = nullptr;
+  TH2D* h2_exp_reco = nullptr;
+  TGraphErrors* g_par1 = nullptr;
+  TGraphErrors* g_par2 = nullptr;
+  TEfficiency* he_hit_prob = nullptr;
+};
+
+inline LikelihoodSetup make_likelihood_computer(const MLLConfigs& mll_conf,
+                                                const SampleConfigs& sample_conf,
+                                                const DuneGeom& geom){
+  LikelihoodSetup s;
+  const std::string tag = sample_conf.geom_identifier+"_"+mll_conf.calib_method;
+
+  const std::string calib_name = sample_conf.input_dir+"MLL_Calibrator_"+tag+".root";
+  s.calib_file = TFile::Open(calib_name.c_str(), "READ");
+  if (!s.calib_file || s.calib_file->IsZombie())
+    throw std::runtime_error("Could not open calibrator file: " + calib_name);
+  TTree* calib_tree = static_cast<TTree*>(s.calib_file->Get("calib_tree"));
+  calib_tree->SetBranchAddress("calib_c", &s.calib_c);
+  calib_tree->SetBranchAddress("calib_slope", &s.calib_slope);
+  calib_tree->SetBranchAddress("drift_velocity", &s.drift_velocity);
+  calib_tree->SetBranchAddress("corr_lambda", &s.corr_lambda);
+  calib_tree->GetEntry(0);
+  calib_tree->ResetBranchAddresses();
+
+  const std::string param_name = sample_conf.input_dir+"MLL_Parametrizer_"+tag+".root";
+  s.parametrizer_file = TFile::Open(param_name.c_str(), "READ");
+  if (!s.parametrizer_file || s.parametrizer_file->IsZombie())
+    throw std::runtime_error("Could not open parametrizer file: " + param_name);
+  s.f_RecoExpDistr = static_cast<TF1*>(s.parametrizer_file->Get("f_RecoExpDistr"));
+  s.f_par1_trend   = static_cast<TF1*>(s.parametrizer_file->Get("f_par1_trend"));
+  s.f_par2_trend   = static_cast<TF1*>(s.parametrizer_file->Get("f_par2_trend"));
+  s.h2_exp_reco    = static_cast<TH2D*>(s.parametrizer_file->Get("h2_exp_reco"));
+  s.g_par1         = static_cast<TGraphErrors*>(s.parametrizer_file->Get("g_par1"));
+  s.g_par2         = static_cast<TGraphErrors*>(s.parametrizer_file->Get("g_par2"));
+  s.he_hit_prob    = static_cast<TEfficiency*>(s.parametrizer_file->Get("he_hit_prob"));
+
+  const TString visibility_file_name = TString(mll_conf.visibility_dir+"dunevis_"+sample_conf.geom_identifier+".root");
+  s.computer = std::make_unique<LikelihoodComputer>(
+    visibility_file_name,
+    geom,
+    s.drift_velocity,
+    mll_conf.light_yield * mll_conf.arapuca_pde,
+    s.he_hit_prob,
+    s.f_RecoExpDistr,
+    s.f_par1_trend,
+    s.f_par2_trend,
+    s.g_par1,
+    s.g_par2,
+    sample_conf.trend_thr,
+    s.calib_c,
+    s.calib_slope,
+    s.corr_lambda,
+    s.h2_exp_reco
+  );
+  s.computer->calib_method      = mll_conf.calib_method;
+  s.computer->electron_lifetime = mll_conf.electron_lifetime;
+  s.computer->hit_exp_threshold = mll_conf.hit_exp_threshold;
+  return s;
+}
 
 #endif // FLASH_MATCHER_HPP

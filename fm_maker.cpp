@@ -4,6 +4,7 @@
 #include "Utils.hpp"
 #include <flash_matcher.hpp>
 #include <vector>
+#include <limits>
 
 double cosine_similarity(const std::vector<float>& expected,
                          const std::vector<float>& observed){
@@ -101,9 +102,20 @@ struct Row{
   float purity;
 };
 
-float time_window = 2.;
-float large_window_low = 4.0;
-float large_window_up = 0.2;
+// One row per max-charge cluster, whether or not it has candidate flashes:
+// this is the denominator of every efficiency.
+struct EventRow{
+  int event_id;
+  int tpc;
+  int n_adj_flashes;  // AdjOpFlash entries stored by SolarNuAna
+  int n_candidates;   // rows written to feature_tree for this event
+  int has_label1;     // some candidate has purity > 0
+  int has_label2;     // the target (cheat) flash is among the candidates
+  int matched_correctly;
+  int pass_q_cut;     // q_cut_low < charge < q_cut_high (stored, not applied)
+  float charge;
+  float x_true, y_true, z_true, e_true;
+};
 
 // -----------------------------------------------------------------------------
 // -----------------------------------------------------------------------------
@@ -111,45 +123,27 @@ void fm_maker(){
   // --- CONFIGS ---------------------------------------------------------------
   MLLConfigs mll_conf = load_ana_config("./configs/ana_config.json");
   std::string ana_file_name      = mll_conf.ana_file_name;
-  std::string visibility_dir     = mll_conf.visibility_dir;
   std::string sample_config_file = mll_conf.sample_config_file;
-  float light_yield              = mll_conf.light_yield;
-  float arapuca_pde              = mll_conf.arapuca_pde;
   float q_cut_high               = mll_conf.q_cut_high;
   bool use_preselection          = mll_conf.use_preselection;
   std::string calib_method       = mll_conf.calib_method;
-  float electron_lifetime        = mll_conf.electron_lifetime;
-  float LY_times_PDE             = light_yield * arapuca_pde;
-  
+  const float close_abs_dt       = mll_conf.close_abs_dt;
+  const float near_dt_min        = mll_conf.near_dt_min;
+  const float near_dt_max        = mll_conf.near_dt_max;
+  const int min_flash_nhits      = mll_conf.min_flash_nhits;
+
   SampleConfigs sample_conf = load_sample_config("./configs/"+sample_config_file);
   std::string input_dir       = sample_conf.input_dir;
   std::string geom_identifier = sample_conf.geom_identifier;
-  double trend_thr            = sample_conf.trend_thr;
   float q_cut_low             = sample_conf.q_cut_low;
-  
+
   DuneGeom geom = load_dune_geom("./configs/"+geom_identifier+".json");
 
+  // --- LikelihoodComputer -----------------------------------------------------
+  LikelihoodSetup setup = make_likelihood_computer(mll_conf, sample_conf, geom);
+  LikelihoodComputer& likelihood_computer = *setup.computer;
+
   // --- INPUTS ---------------------------------------------------------------
-  TFile* calib_file = TFile::Open((input_dir+"MLL_Calibrator_"+geom_identifier+"_"+calib_method+".root").c_str(), "READ");
-  TTree* calib_tree = static_cast<TTree*>(calib_file->Get("calib_tree"));
-  Float_t calib_c = 0.;         Float_t calib_slope = 0.;
-  Float_t drift_velocity = 0.0; Float_t corr_lambda = 0.0;
-  calib_tree->SetBranchAddress("calib_c", &calib_c); 
-  calib_tree->SetBranchAddress("calib_slope", &calib_slope);
-  calib_tree->SetBranchAddress("drift_velocity", &drift_velocity);
-  calib_tree->SetBranchAddress("corr_lambda", &corr_lambda);
-  calib_tree->GetEntry(0);
-
-  TFile* parametrizer_file  = TFile::Open((input_dir+"MLL_Parametrizer_"+geom_identifier+"_"+calib_method+".root").c_str(), "READ");
-  TF1* f_RecoExpDistr       = static_cast<TF1*>(parametrizer_file->Get("f_RecoExpDistr"));
-  TF1* f_par1_trend         = static_cast<TF1*>(parametrizer_file->Get("f_par1_trend"));
-  TF1* f_par2_trend         = static_cast<TF1*>(parametrizer_file->Get("f_par2_trend"));
-  TH2D* h2_exp_reco         = static_cast<TH2D*>(parametrizer_file->Get("h2_exp_reco"));
-  TGraphErrors* g_par1      = static_cast<TGraphErrors*>(parametrizer_file->Get("g_par1")); 
-  TGraphErrors* g_par2      = static_cast<TGraphErrors*>(parametrizer_file->Get("g_par2"));
-
-  TEfficiency* he_hit_prob = static_cast<TEfficiency*>(parametrizer_file->Get("he_hit_prob"));
-
   ana_file_name = input_dir+ana_file_name;
   TFile* ana_file = TFile::Open(ana_file_name.c_str(), "READ");
   TTree* tree = static_cast<TTree*>(ana_file->Get("solarnuana/SolarNuAnaTree"));
@@ -165,12 +159,12 @@ void fm_maker(){
   TTreeReaderValue<float> Time(treeReader, "Time");
   TTreeReaderValue<float> RecoY(treeReader, "RecoY");
   TTreeReaderValue<float> RecoZ(treeReader, "RecoZ");
+  TTreeReaderValue<int>   TPC(treeReader, "TPC");
   // Flash variables ----------------------------------------------------------
   TTreeReaderArray<float> AdjOpFlashTime(treeReader, "AdjOpFlashTime");
   TTreeReaderArray<float> AdjOpFlashPE(treeReader, "AdjOpFlashPE");
   TTreeReaderArray<float> AdjOpFlashMaxPE(treeReader, "AdjOpFlashMaxPE");
   TTreeReaderArray<int>   AdjOpFlashNHits(treeReader, "AdjOpFlashNHits");
-  TTreeReaderArray<float> AdjOpFlashY(treeReader, "AdjOpFlashPur");
   TTreeReaderArray<float> AdjOpFlashRecoY(treeReader, "AdjOpFlashRecoY");
   TTreeReaderArray<float> AdjOpFlashRecoZ(treeReader, "AdjOpFlashRecoZ");
   TTreeReaderArray<float> AdjOpFlashNegativeLL(treeReader, "AdjOpFlashNegativeLL");
@@ -180,42 +174,12 @@ void fm_maker(){
   TTreeReaderArray<float> AdjOpFlashPEperOpDet(treeReader, "AdjOpFlashPEperOpDet");
   TTreeReaderValue<float> MatchedOpFlashTime(treeReader, "MatchedOpFlashTime");
   TTreeReaderValue<float> MatchedOpFlashPE(treeReader, "MatchedOpFlashPE");
-  TTreeReaderValue<float> MatchedOpFlashMaxPE(treeReader, "MatchedOpFlashMaxPE");
-  TTreeReaderValue<int>   MatchedOpFlashNHits(treeReader, "MatchedOpFlashNHits");
-  TTreeReaderValue<float> MatchedOpFlashPur(treeReader, "MatchedOpFlashPur");
-  TTreeReaderValue<float> MatchedOpFlashRecoY(treeReader, "MatchedOpFlashRecoY");
-  TTreeReaderValue<float> MatchedOpFlashRecoZ(treeReader, "MatchedOpFlashRecoZ");
-  TTreeReaderValue<float> MatchedOpFlashR(treeReader, "MatchedOpFlashR");
   TTreeReaderValue<bool>  MatchedOpFlashCorrectly(treeReader, "MatchedOpFlashCorrectly");
-  TTreeReaderArray<float> MatchedOpFlashPEperOpDet(treeReader, "MatchedOpFlashPEperOpDet");
   // True variables -----------------------------------------------------------
   TTreeReaderValue<float> x_true(treeReader, "SignalParticleX");
   TTreeReaderValue<float> y_true(treeReader, "SignalParticleY");
   TTreeReaderValue<float> z_true(treeReader, "SignalParticleZ");
   TTreeReaderValue<float> e_true(treeReader, "SignalParticleE");
-
-  
-  // --- LikelihoodComputer -----------------------------------------------------
-  TString visibility_file_name = TString(visibility_dir+"dunevis_"+geom_identifier+".root");
-  LikelihoodComputer likelihood_computer(
-    visibility_file_name, // Visibility file name
-    geom,                 // DUNE geometry
-    drift_velocity,       // Drift velocity
-    LY_times_PDE,         // Light yield times photo detector efficiency
-    he_hit_prob,          // Hit probability function (TEfficiency)
-    f_RecoExpDistr,       // PDF for extrapolation
-    f_par1_trend,         // Trend function for par1
-    f_par2_trend,         // Trend function for par2
-    g_par1,               // Graph for par1 values
-    g_par2,               // Graph for par2 values
-    trend_thr,            // Threshold for trend
-    calib_c,              // Calibration constant
-    calib_slope,          // Calibration slope
-    corr_lambda,          // Correction lambda value
-    h2_exp_reco
-  );
-  likelihood_computer.calib_method = calib_method;
-  likelihood_computer.electron_lifetime = electron_lifetime;
 
   // --- PREPARE OUTPUT -------------------------------------------------------
   std::string presel_suf = use_preselection ? "_preselected" : "";
@@ -277,18 +241,42 @@ void fm_maker(){
   feature_tree->Branch("dt_nearest_pure", &r.dt_nearest_pure, "dt_nearest_pure/F");
   feature_tree->Branch("purity", &r.purity, "purity/F");
 
+  TTree* event_tree = new TTree("event_tree", "One entry per max-charge cluster");
+  EventRow ev;
+  event_tree->Branch("event_id", &ev.event_id, "event_id/I");
+  event_tree->Branch("tpc", &ev.tpc, "tpc/I");
+  event_tree->Branch("n_adj_flashes", &ev.n_adj_flashes, "n_adj_flashes/I");
+  event_tree->Branch("n_candidates", &ev.n_candidates, "n_candidates/I");
+  event_tree->Branch("has_label1", &ev.has_label1, "has_label1/I");
+  event_tree->Branch("has_label2", &ev.has_label2, "has_label2/I");
+  event_tree->Branch("matched_correctly", &ev.matched_correctly, "matched_correctly/I");
+  event_tree->Branch("pass_q_cut", &ev.pass_q_cut, "pass_q_cut/I");
+  event_tree->Branch("charge", &ev.charge, "charge/F");
+  event_tree->Branch("x_true", &ev.x_true, "x_true/F");
+  event_tree->Branch("y_true", &ev.y_true, "y_true/F");
+  event_tree->Branch("z_true", &ev.z_true, "z_true/F");
+  event_tree->Branch("e_true", &ev.e_true, "e_true/F");
 
-  r.event_id = 0;
+
+  // A flash is a candidate if it passes the SolarNuAna preselection (when used)
+  // and the offline minimum number of optical hits (min_flash_nhits, 0 = off).
+  auto pass_flash = [&](size_t i){
+    return (!use_preselection || AdjOpFlashPreselection.At(i)) && AdjOpFlashNHits.At(i) >= min_flash_nhits;
+  };
+  if (min_flash_nhits > 0) std::cout << "Offline cut: candidate flashes need NHits >= " << min_flash_nhits << std::endl;
+
   bool black_list_created = false;
   std::vector<float> dummy_vec, dummy_vec2;
   std::vector<float> pe_per_opdet(geom.n_opdet, 0.);
   size_t last_index = MaxChargeIndxs[MaxChargeIndxs.size() - 1];
-  for (auto& idx_entry : MaxChargeIndxs){
+  for (size_t i_event = 0; i_event < MaxChargeIndxs.size(); i_event++){
+    const size_t idx_entry = MaxChargeIndxs[i_event];
     if (idx_entry % 300 == 0) std::cout << idx_entry <<"/"<< last_index << "\r" << std::flush;
-    // if (idx_entry % 300 == 0 && idx_entry>5) break;
     std::vector<int> black_list = {};
     treeReader.SetEntry(idx_entry);
     ClusterTPC cluster = ClusterTPC(*Charge, *Time, *RecoY, *RecoZ);
+    const float x_sign = drift_sign(geom_identifier, *TPC);
+    r.event_id = static_cast<int>(i_event);
     r.charge = *Charge;
     r.max_charge = *MaxCharge;
     r.charge_nhits = *ChargeNHits;
@@ -299,10 +287,20 @@ void fm_maker(){
     r.z_true = *z_true;
     r.e_true = *e_true;
 
-    if (AdjOpFlashTime.GetSize() == 0) {
-      continue; // Skip if there are no adjacent flashes
-    }
-    
+    ev.event_id = r.event_id;
+    ev.tpc = *TPC;
+    ev.n_adj_flashes = AdjOpFlashTime.GetSize();
+    ev.n_candidates = 0;
+    ev.has_label1 = 0;
+    ev.has_label2 = 0;
+    ev.matched_correctly = *MatchedOpFlashCorrectly;
+    ev.pass_q_cut = (*Charge > q_cut_low && *Charge < q_cut_high);
+    ev.charge = *Charge;
+    ev.x_true = *x_true;
+    ev.y_true = *y_true;
+    ev.z_true = *z_true;
+    ev.e_true = *e_true;
+
     // create a black list of identical flashes, we will considet only one of them and skip the others to avoid overcounting
     for (size_t idx_flash = 0; idx_flash < AdjOpFlashTime.GetSize(); idx_flash++){
       for (size_t jj = idx_flash+1; jj < AdjOpFlashTime.GetSize(); jj++){
@@ -318,29 +316,29 @@ void fm_maker(){
         }
       }
     }
-    
+
     for (size_t idx_flash = 0; idx_flash < AdjOpFlashTime.GetSize(); idx_flash++){
       // skip if in the black list
       if (std::find(black_list.begin(), black_list.end(), idx_flash) != black_list.end()) continue;
-      if (use_preselection && !AdjOpFlashPreselection.At(idx_flash)) continue;
+      if (!pass_flash(idx_flash)) continue;
       pe_per_opdet.assign(AdjOpFlashPEperOpDet.begin() + idx_flash*geom.n_opdet, AdjOpFlashPEperOpDet.begin() + (idx_flash+1)*geom.n_opdet);
       ClusterPDS flash   = ClusterPDS(AdjOpFlashTime.At(idx_flash), pe_per_opdet);
-      r.nll = likelihood_computer.GetLikelihoodMatch(cluster, flash, dummy_vec, dummy_vec2, 1.);
+      r.nll = likelihood_computer.GetLikelihoodMatch(cluster, flash, dummy_vec, dummy_vec2, x_sign);
       // check if r.nll is nan or inf,or if so, skip this flash
       if (std::isnan(r.nll) || std::isinf(r.nll)) {
         std::cerr << "Warning: nll is nan or inf for entry " << idx_entry << " flash " << idx_flash << std::endl;
         continue;
       }
       r.nhits = AdjOpFlashNHits[idx_flash];
-      r.purity = AdjOpFlashY[idx_flash];
+      r.purity = AdjOpFlashPur[idx_flash];
       r.flash_reco_y = AdjOpFlashRecoY[idx_flash];
       r.flash_reco_z = AdjOpFlashRecoZ[idx_flash];
       r.flash_cluster_dist = AdjOpFlashR[idx_flash];
-      r.nll_weighted = r.nll / (r.nhits * r.nhits);
+      r.nll_weighted = (r.nhits > 0) ? r.nll / (float(r.nhits) * float(r.nhits)) : std::numeric_limits<float>::quiet_NaN();
       r.total_pe = AdjOpFlashPE[idx_flash];
       r.max_pe = AdjOpFlashMaxPE[idx_flash];
       r.e_reco = likelihood_computer.E_reco;
-      if (AdjOpFlashPE.At(idx_flash) == *MatchedOpFlashPE && 
+      if (AdjOpFlashPE.At(idx_flash) == *MatchedOpFlashPE &&
         AdjOpFlashTime.At(idx_flash) == *MatchedOpFlashTime &&
         *MatchedOpFlashCorrectly)
         r.label = 2; // Correctly matched flash
@@ -367,7 +365,7 @@ void fm_maker(){
       r.totalpe_nhits_ratio = r.total_pe / (r.nhits+1.e-6);
       r.nhits_expnhits_ratio = r.nhits / (r.nhit_expected+1.e-6);
       r.time_diff = *Time - AdjOpFlashTime.At(idx_flash);
-      
+
       r.dt_nearest_flash = 1e9;
       r.dt_nearest_pure = 1e9;
       r.n_close_flashes = 0;
@@ -379,32 +377,17 @@ void fm_maker(){
       for (size_t ii = 0; ii < AdjOpFlashTime.GetSize(); ii++){
         // skip if in the black list
         if (std::find(black_list.begin(), black_list.end(), ii) != black_list.end()) continue;
-        if (use_preselection && !AdjOpFlashPreselection.At(ii)) continue;
+        if (!pass_flash(ii)) continue;
         float dt = AdjOpFlashTime.At(idx_flash) - AdjOpFlashTime.At(ii);
-
-        // if (ii != idx_flash &&
-        //   AdjOpFlashTime.At(ii) == AdjOpFlashTime.At(idx_flash) &&
-        //   AdjOpFlashPE.At(ii) == AdjOpFlashPE.At(idx_flash) &&
-        //   AdjOpFlashNHits.At(ii) == AdjOpFlashNHits.At(idx_flash) &&
-        //   AdjOpFlashPur.At(ii) == AdjOpFlashPur.At(idx_flash) &&
-        //   AdjOpFlashRecoY.At(ii) == AdjOpFlashRecoY.At(idx_flash) &&
-        //   AdjOpFlashRecoZ.At(ii) == AdjOpFlashRecoZ.At(idx_flash) &&
-        //   AdjOpFlashNegativeLL.At(ii) == AdjOpFlashNegativeLL.At(idx_flash) ){
-        //   std::cout << "Warning: Found identical flash at index " << ii << " " << idx_flash <<
-        //     " " << AdjOpFlashTime.At(ii) << " " << AdjOpFlashPE.At(ii) << " " << AdjOpFlashNHits.At(ii) << " " << AdjOpFlashPur.At(ii) <<
-        //     " for entry " << idx_entry << 
-        //     " label " << r.label <<
-        //     std::endl;
-        // }
 
         if (std::abs(dt) < std::abs(r.dt_nearest_flash) && ii != idx_flash) r.dt_nearest_flash = dt;
         if (std::abs(dt) < std::abs(r.dt_nearest_pure) && ii != idx_flash && AdjOpFlashPur.At(ii) > 0) r.dt_nearest_pure= dt;
-        if (std::abs(dt) < time_window){
+        if (std::abs(dt) < close_abs_dt){
           r.n_close_flashes++;
           r.close_totalpe += AdjOpFlashPE.At(ii);
           r.close_nhits += AdjOpFlashNHits.At(ii);
         }
-        if (large_window_low > dt && -large_window_up < dt){
+        if (near_dt_min < dt && dt < near_dt_max){
           r.n_near_flashes++;
           r.near_totalpe += AdjOpFlashPE.At(ii);
           r.near_nhits += AdjOpFlashNHits.At(ii);
@@ -417,12 +400,16 @@ void fm_maker(){
       r.near_nhits_exp_ratio = r.near_nhits / (r.nhit_expected+1.e-6);
 
       feature_tree->Fill();
+      ev.n_candidates++;
+      if (r.label >= 1) ev.has_label1 = 1;
+      if (r.label == 2) ev.has_label2 = 1;
     } // loop over flashes
-    r.event_id++;
+    event_tree->Fill();
   } // loop over SolarNuAnaTree entries
- 
+
   out_file->cd();
   feature_tree->Write("", TObject::kOverwrite);
+  event_tree->Write("", TObject::kOverwrite);
   out_file->Close();
   ana_file->Close();
 
