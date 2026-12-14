@@ -4,7 +4,6 @@ A maximum likelihood-approach to match charge and light signals in DUNE-FD
 ## "fm" macros
 You should run in sequence the following macros:
 ```
-fm_calibrator.cpp
 fm_distributions.cpp
 fm_parametrizer.cpp
 fm_ana.cpp
@@ -16,11 +15,13 @@ Here is a brief description of the parameters:
 `n_opdet`: number of optical detector (it should be removed).
 `input_dir`: the directory where the input files are located.
 
-**fm_caibrator:** This script takes SolarNuAna outputs to study the relationship between the charge
-of a signal TPC cluster, the neutrino energy and the drift time. It is fundamental to learn how to
-estimate the neutrino energy to build the likelihood function for the flashmatch algorithm.
-The most probable values of the *Q/E vs Drift Time* plot are fitted with an exponential function, while
-the *Q~corr~ vs E~true~* plot is fitted with a linear function (even though it shows more complex structure).
+The reconstructed energy of a cluster with charge $Q$ [ADC·tick] and drift time $dt$ [us] is
+$E = Q\,e^{dt/\tau}\,k$, with the `ana_config.json` parameters:
+`electron_lifetime` ($\tau$, [us]), the electron lifetime of the simulation;
+`charge_to_energy` ($k$, [MeV/(ADC·tick)]), $C_{cal} W_{ion}/(\beta R_c)$ with $C_{cal}=195.85$, $W_{ion}=23.6$ eV, $\beta=0.83$, $R_c=0.63$ (from Maritza);
+`drift_velocity` [cm/us], used to reconstruct the drift coordinate.
+They replace the deprecated `fm_calibrator.cpp` and its `MLL_Calibrator_*.root` file.
+`calib_method` is only the tag of the `MLL_*` file names.
 
 
 **fm_distributions:** The script produces the *Reconstruction Probability vs Expcted #PE* plot, which

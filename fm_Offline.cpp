@@ -24,22 +24,15 @@ void fm_Offline(){
   MLLConfigs mll_conf = load_ana_config("./configs/ana_config.json");
   std::string sample_config_file = mll_conf.sample_config_file;
   std::string ana_file_name      = mll_conf.ana_file_name;
-  std::string visibility_dir     = mll_conf.visibility_dir;
-  float light_yield              = mll_conf.light_yield;
-  float arapuca_pde              = mll_conf.arapuca_pde;
   bool use_preselection          = mll_conf.use_preselection;
-  float LY_times_PDE             = light_yield * arapuca_pde;
   std::string calib_method       = mll_conf.calib_method;
-  
+
   SampleConfigs sample_conf = load_sample_config("./configs/"+sample_config_file);
   std::string input_dir        = sample_conf.input_dir;
   std::string geom_identifier  = sample_conf.geom_identifier;
-  double trend_thr             = sample_conf.trend_thr;
 
   DuneGeom geom = load_dune_geom("./configs/"+geom_identifier+".json");
-  
-  TString visibility_file_name = TString(visibility_dir+"dunevis_"+geom_identifier+".root");
-  
+
   TFile* ana_file = TFile::Open((input_dir+ana_file_name).c_str(), "READ");
   TTree* tree = static_cast<TTree*>(ana_file->Get("solarnuana/SolarNuAnaTree"));
   std::vector<size_t> MaxChargeIndxs = take_max_charge_indices(tree, "Event", "Charge");
@@ -72,43 +65,8 @@ void fm_Offline(){
 
   
   // --- LikelihoodComputer -----------------------------------------------------
-  TFile* calib_file = TFile::Open((input_dir+"MLL_Calibrator_"+geom_identifier+"_"+calib_method+".root").c_str(), "READ");
-  TTree* calib_tree = static_cast<TTree*>(calib_file->Get("calib_tree"));
-  Float_t calib_c = 0.;         Float_t calib_slope = 0.;
-  Float_t drift_velocity = 0.0; Float_t corr_lambda = 0.0;
-  calib_tree->SetBranchAddress("calib_c", &calib_c); 
-  calib_tree->SetBranchAddress("calib_slope", &calib_slope);
-  calib_tree->SetBranchAddress("drift_velocity", &drift_velocity);
-  calib_tree->SetBranchAddress("corr_lambda", &corr_lambda);
-  calib_tree->GetEntry(0);
-  
-  TFile* parametrizer_file  = TFile::Open((input_dir+"MLL_Parametrizer_"+geom_identifier+"_"+calib_method+".root").c_str(), "READ");
-  TF1* f_reco_prob          = static_cast<TF1*>(parametrizer_file->Get("f_reco_prob"));
-  TF1* f_RecoExpDistr       = static_cast<TF1*>(parametrizer_file->Get("f_RecoExpDistr"));
-  TF1* f_par1_trend         = static_cast<TF1*>(parametrizer_file->Get("f_par1_trend"));
-  TF1* f_par2_trend         = static_cast<TF1*>(parametrizer_file->Get("f_par2_trend"));
-  TH2D* h2_exp_reco         = static_cast<TH2D*>(parametrizer_file->Get("h2_exp_reco"));
-  TGraphErrors* g_par1      = static_cast<TGraphErrors*>(parametrizer_file->Get("g_par1")); 
-  TGraphErrors* g_par2      = static_cast<TGraphErrors*>(parametrizer_file->Get("g_par2"));
-  TEfficiency* he_hit_prob = static_cast<TEfficiency*>(parametrizer_file->Get("he_hit_prob"));
- 
-  LikelihoodComputer likelihood_computer(
-    visibility_file_name, // Visibility file name
-    geom,                 // DUNE geometry
-    drift_velocity,       // Drift velocity
-    LY_times_PDE,         // Light yield times photo detector efficiency
-    he_hit_prob,          // Hit probability function (TEfficiency)
-    f_RecoExpDistr,          // Lognormal function for extrapolation
-    f_par1_trend,        // Trend function for logm
-    f_par2_trend,       // Trend function for sigma
-    g_par1,              // Graph for logm values
-    g_par2,             // Graph for sigma values
-    trend_thr,            // Threshold for trend
-    calib_c,              // Calibration constant
-    calib_slope,          // Calibration slope
-    corr_lambda,          // Correction lambda value
-    h2_exp_reco
-  );
+  LikelihoodSetup setup = make_likelihood_computer(mll_conf, sample_conf, geom);
+  LikelihoodComputer& likelihood_computer = *setup.computer;
 
   // --- OUTPUT PLOTS ---------------------------------------------------------
   TFile* output_file = TFile::Open((input_dir+"/MLL_Offline_"+geom_identifier+"_"+calib_method+".root").c_str(), "RECREATE");

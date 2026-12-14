@@ -29,6 +29,8 @@ void fm_distributions(){
   float fiducial_cut               = mll_conf.yz_fiducial_cut;
   float x_cut                      = mll_conf.x_fiducial_cut;
   float electron_lifetime          = mll_conf.electron_lifetime;
+  float drift_velocity             = mll_conf.drift_velocity;
+  double charge_to_energy          = mll_conf.charge_to_energy;
   std::string calib_method         = mll_conf.calib_method;
   float LY_times_PDE               = light_yield * arapuca_pde; // Light yield times the arapuca pde
 
@@ -42,20 +44,6 @@ void fm_distributions(){
   const size_t n_opdet = geom.n_opdet;
   float anode_x = geom.anode_x;
 
-  // --- INPUTS ---------------------------------------------------------------
-  // Calibration fit + correction lambda and drift velocity
-  // The latest could be retrieved from fhicls, actually
-  TFile* calib_file = TFile::Open((input_dir+"MLL_Calibrator_"+geom_identifier+"_"+calib_method+".root").c_str(), "READ");
-  TTree* calib_tree = static_cast<TTree*>(calib_file->Get("calib_tree"));
-  Float_t calib_c = 0.;         Float_t calib_slope = 0.;
-  Float_t drift_velocity = 0.0; Float_t corr_lambda = 0.0;
-  calib_tree->SetBranchAddress("calib_c", &calib_c); 
-  calib_tree->SetBranchAddress("calib_slope", &calib_slope);
-  calib_tree->SetBranchAddress("drift_velocity", &drift_velocity);
-  calib_tree->SetBranchAddress("corr_lambda", &corr_lambda);
-  calib_tree->GetEntry(0);
-  calib_file->Close();
-  
   // --- VISIBILITY STUFF -----------------------------------------------------
   TFile* visibility_file = TFile::Open(visibility_file_name, "READ");
   TH1D* hgrid[3] = {nullptr};
@@ -249,7 +237,7 @@ void fm_distributions(){
     double dt = tpc_time - MatchedOpFlashTime;
     float x_sign = (geom_identifier == "dune10kt" && x_true <= 0) ? -1. : 1.;
     my_x_reco = (geom_identifier=="dune10kt") ? geom.anode_x+x_sign*dt*drift_velocity : geom.anode_x-dt*drift_velocity;
-    e_reco = (calib_method == "true_energy") ? give_me_Ereco(calib_c, calib_slope, corr_lambda, dt, charge) : give_me_Ereco(charge, dt, electron_lifetime);
+    e_reco = give_me_Ereco(charge, dt, electron_lifetime, charge_to_energy);
     time_pds = MatchedOpFlashTime;
     time_tpc = tpc_time;
 

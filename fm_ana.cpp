@@ -39,7 +39,6 @@ void fm_ana(){
   // --- INPUTS ---------------------------------------------------------------
   LikelihoodSetup setup = make_likelihood_computer(mll_conf, sample_conf, geom);
   LikelihoodComputer& likelihood_computer = *setup.computer;
-  TFile* calib_file      = setup.calib_file;
   TGraphErrors* g_par1   = setup.g_par1;
   TGraphErrors* g_par2   = setup.g_par2;
   TH2D* h2_exp_reco      = setup.h2_exp_reco;
@@ -407,7 +406,5 @@ void fm_ana(){
   h_nmismatch->Write();
   out_file->Close();
 
-  calib_file->Close();
-  
   return;
 }

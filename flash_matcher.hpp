@@ -119,8 +119,8 @@ public:
   float exp_ph_w = 0.;
   float nhit_expected = 0.;
 
-  std::string calib_method = "true_energy"; // "true_energy" or "charge"
-  float electron_lifetime = 0.;
+  float electron_lifetime = 0.;  // [us]
+  double charge_to_energy = 0.;  // [MeV/(ADC*tick)]
   float hit_exp_threshold = 1.5; // expected PE above which an opdet counts in nhit_expected
  
 
@@ -347,7 +347,7 @@ EnergyFitResult FitEnergyMinuit(
     if (noreco_terms.size() >= 0) noreco_terms.clear();
     
     float dt = tpc_cluster.time_tpc - pds_cluster.time_pds ;
-    E_reco = (calib_method == "true_energy") ? give_me_Ereco(calib_c, calib_slope, corr_lambda, dt, tpc_cluster.charge) : give_me_Ereco(tpc_cluster.charge, dt, electron_lifetime);
+    E_reco = give_me_Ereco(tpc_cluster.charge, dt, electron_lifetime, charge_to_energy);
     float reco_pe, exp_ph;
     x_reco = (geom.geom_identifier=="dune10kt") ? geom.anode_x+x_sign*dt*drift_velocity : geom.anode_x-dt*drift_velocity;
     float vertex_coor[3] = {x_reco, tpc_cluster.y_reco, tpc_cluster.z_reco};
@@ -432,9 +432,6 @@ EnergyFitResult FitEnergyMinuit(
                      TGraphErrors* g_par1,
                      TGraphErrors* g_par2,
                      double trend_thr,
-                     float calib_c, 
-                     float calib_slope, 
-                     float corr_lambda,
                      TH2D* h2_exp_reco = nullptr)
     : visibility_file_name(visibility_file_name),
     geom(geom),
@@ -446,10 +443,7 @@ EnergyFitResult FitEnergyMinuit(
     f_par2_trend(f_par2_trend),
     g_par1(g_par1),
     g_par2(g_par2),
-    trend_thr(trend_thr),
-    calib_c(calib_c), 
-    calib_slope(calib_slope), 
-    corr_lambda(corr_lambda) {
+    trend_thr(trend_thr) {
     this->h2_exp_reco = h2_exp_reco; // Optional, can be nullptr
     this->exp_phs = std::vector<float>(geom.n_opdet, 0.);
     set_privatemembers();
@@ -469,7 +463,6 @@ private:
   double trend_thr;
   TGraphErrors* g_par1;
   TGraphErrors* g_par2;
-  float calib_c, calib_slope, corr_lambda;
   TH2D* h2_exp_reco = nullptr; // Optional, can be nullptr
 
   
@@ -529,14 +522,12 @@ private:
 
 
 // --- Shared setup ------------------------------------------------------------
-// Everything a macro needs to evaluate the likelihood: calibration constants,
-// parametrizer objects and the configured LikelihoodComputer. The input files
-// are left open because the ROOT objects read from them stay in use.
+// Everything a macro needs to evaluate the likelihood: parametrizer objects
+// and the configured LikelihoodComputer. The parametrizer file is left open
+// because the ROOT objects read from it stay in use.
 struct LikelihoodSetup {
   std::unique_ptr<LikelihoodComputer> computer;
-  TFile* calib_file = nullptr;
   TFile* parametrizer_file = nullptr;
-  Float_t calib_c = 0., calib_slope = 0., drift_velocity = 0., corr_lambda = 0.;
   TF1* f_RecoExpDistr = nullptr;
   TF1* f_par1_trend = nullptr;
   TF1* f_par2_trend = nullptr;
@@ -551,18 +542,6 @@ inline LikelihoodSetup make_likelihood_computer(const MLLConfigs& mll_conf,
                                                 const DuneGeom& geom){
   LikelihoodSetup s;
   const std::string tag = sample_conf.geom_identifier+"_"+mll_conf.calib_method;
-
-  const std::string calib_name = sample_conf.input_dir+"MLL_Calibrator_"+tag+".root";
-  s.calib_file = TFile::Open(calib_name.c_str(), "READ");
-  if (!s.calib_file || s.calib_file->IsZombie())
-    throw std::runtime_error("Could not open calibrator file: " + calib_name);
-  TTree* calib_tree = static_cast<TTree*>(s.calib_file->Get("calib_tree"));
-  calib_tree->SetBranchAddress("calib_c", &s.calib_c);
-  calib_tree->SetBranchAddress("calib_slope", &s.calib_slope);
-  calib_tree->SetBranchAddress("drift_velocity", &s.drift_velocity);
-  calib_tree->SetBranchAddress("corr_lambda", &s.corr_lambda);
-  calib_tree->GetEntry(0);
-  calib_tree->ResetBranchAddresses();
 
   const std::string param_name = sample_conf.input_dir+"MLL_Parametrizer_"+tag+".root";
   s.parametrizer_file = TFile::Open(param_name.c_str(), "READ");
@@ -580,7 +559,7 @@ inline LikelihoodSetup make_likelihood_computer(const MLLConfigs& mll_conf,
   s.computer = std::make_unique<LikelihoodComputer>(
     visibility_file_name,
     geom,
-    s.drift_velocity,
+    mll_conf.drift_velocity,
     mll_conf.light_yield * mll_conf.arapuca_pde,
     s.he_hit_prob,
     s.f_RecoExpDistr,
@@ -589,13 +568,10 @@ inline LikelihoodSetup make_likelihood_computer(const MLLConfigs& mll_conf,
     s.g_par1,
     s.g_par2,
     sample_conf.trend_thr,
-    s.calib_c,
-    s.calib_slope,
-    s.corr_lambda,
     s.h2_exp_reco
   );
-  s.computer->calib_method      = mll_conf.calib_method;
   s.computer->electron_lifetime = mll_conf.electron_lifetime;
+  s.computer->charge_to_energy  = mll_conf.charge_to_energy;
   s.computer->hit_exp_threshold = mll_conf.hit_exp_threshold;
   return s;
 }

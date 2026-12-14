@@ -112,20 +112,8 @@ double get_minimum_from_tuples(const std::vector<std::tuple<T...>>& tuples,
 }
 
 
-inline float give_me_Ereco(float calib_c, float calib_slope, float corr_lambda,
-                    float dt, float charge){
-  
-  float q_corr = charge * exp(dt * corr_lambda);
-  float E_reco = (q_corr - calib_c) / calib_slope;
-  
-  return E_reco;
-}
-
-inline float give_me_Ereco(float charge, float dt, float electron_lifetime){
-  // From Maritza:
-  // CCal = 195.85, Wion = 23.6e-6, Beta=0.83, Rc=0.63
-  // (Cclal*Wion)/(Beta*Rc) = 8.8e-3
-  float E_reco = charge * exp(dt / electron_lifetime) * 8.8e-3;;
+inline float give_me_Ereco(float charge, float dt, float electron_lifetime, double charge_to_energy){
+  float E_reco = charge * exp(dt / electron_lifetime) * charge_to_energy;
   return E_reco;
 }
 
@@ -257,8 +245,6 @@ struct MLLConfigs{
   std::string ana_file_name;
   std::string visibility_dir;
   std::string sample_config_file;
-  double fit_Qcorr_Etrue_low;
-  double fit_Qcorr_Etrue_up;
   float pe_up;
   float light_yield;
   float arapuca_pde;
@@ -268,10 +254,12 @@ struct MLLConfigs{
   // bool verbose;
   float q_cut_high;
   float electron_lifetime; // in microseconds
+  float drift_velocity;    // [cm/us]
+  double charge_to_energy; // [MeV/(ADC*tick)]
   size_t n_combinations;
   bool loop_on_tpc_clusters;
   bool use_preselection;
-  std::string calib_method; // charge or true_energy
+  std::string calib_method; // tag of the MLL_* file names
   // Feature-maker windows and thresholds (optional in the json, defaults below)
   float close_abs_dt      = 2.0;  // |dt| < close_abs_dt -> "close" flashes [us]
   float near_dt_min       = -0.2; // near_dt_min < dt < near_dt_max -> "near" flashes [us]
@@ -292,8 +280,6 @@ inline MLLConfigs load_ana_config(const std::string &filename){
   config.ana_file_name        = j.at("ana_file_name").get<std::string>();
   config.visibility_dir       = j.at("visibility_dir").get<std::string>();
   config.sample_config_file   = j.at("sample_config_file").get<std::string>();
-  config.fit_Qcorr_Etrue_low  = j.at("fit_Qcorr_Etrue_low").get<double>();
-  config.fit_Qcorr_Etrue_up   = j.at("fit_Qcorr_Etrue_up").get<double>();
   config.pe_up                = j.at("pe_up").get<float>();
   config.light_yield          = j.at("light_yield").get<float>();
   config.arapuca_pde          = j.at("arapuca_pde").get<float>();
@@ -303,6 +289,8 @@ inline MLLConfigs load_ana_config(const std::string &filename){
   // config.verbose              = j.at("verbose").get<bool>();
   config.q_cut_high           = j.at("q_cut_high").get<float>();
   config.electron_lifetime   = j.at("electron_lifetime").get<float>();
+  config.drift_velocity      = j.at("drift_velocity").get<float>();
+  config.charge_to_energy    = j.at("charge_to_energy").get<double>();
   config.n_combinations       = j.at("n_combinations").get<size_t>();
   config.loop_on_tpc_clusters = j.at("loop_on_tpc_clusters").get<bool>();
   config.use_preselection     = j.at("use_preselection").get<bool>();
