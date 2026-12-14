@@ -13,3 +13,7 @@ physics.analyzers.solarnuana.TrendThreshold: 20.0
 # physics.analyzers.solarnuana.OpFlashAlgoMinTime: 5.6e-1
 # physics.analyzers.solarnuana.SaveSignalEDep: true
 # physics.analyzers.solarnuana.SaveSignalOpHits: true
+physics.analyzers.solarnuana.SaveSignalDaughters:false
+physics.analyzers.solarnuana.SaveSignalEDep:     false
+physics.analyzers.solarnuana.SaveSignalOpHits:   false
+physics.analyzers.solarnuana.SaveOpFlashInfo:    false

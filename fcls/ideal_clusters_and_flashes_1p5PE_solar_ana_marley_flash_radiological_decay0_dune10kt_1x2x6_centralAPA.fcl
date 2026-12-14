@@ -8,6 +8,10 @@ physics.analyzers.solarnuana.FlashMatchBy: "cheat"
 # physics.analyzers.solarnuana.LikelihoodInputDir: "root://fndcadoor.fnal.gov:1094/pnfs/fnal.gov/usr/dune/data/users/fgalizzi/public/LikelihoodInputDir/"
 physics.analyzers.solarnuana.LikelihoodInputDir: "/exp/dune/data/users/fgalizzi/public/LikelihoodInputDir/"
 physics.analyzers.solarnuana.TrendThreshold: 20.0
+physics.analyzers.solarnuana.SaveSignalDaughters:false
+physics.analyzers.solarnuana.SaveSignalEDep:     false
+physics.analyzers.solarnuana.SaveSignalOpHits:   false
+physics.analyzers.solarnuana.SaveOpFlashInfo:    false
 
 # Idealizing TPC clusters --------------------------------------------------------
 physics.analyzers.solarnuana.ClusterAlgoTime: 1000000
