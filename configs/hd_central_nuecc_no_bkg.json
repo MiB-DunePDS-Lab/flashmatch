@@ -1,7 +1,6 @@
 {
   "input_dir":  "/Users/federico/PhD/LowEnergy/flashmatch/data/testing_cheating_FM/no_bkg/",
   "geom_identifier": "dune10kt",
-  "distribution": "lognormal",
   "fit_trend_low": 20,
   "fit_trend_up": 70,
   "trend_thr": 60,

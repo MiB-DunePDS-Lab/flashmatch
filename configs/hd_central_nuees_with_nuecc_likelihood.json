@@ -1,7 +1,6 @@
 {
   "input_dir":  "/Users/federico/PhD/LowEnergy/flashmatch/data/testing_MLL_FM/nuees_with_nuecc_likelihood/",
   "geom_identifier": "dune10kt",
-  "distribution": "lognormal",
   "fit_trend_low": 20,
   "fit_trend_up": 100,
   "trend_thr": 28,
