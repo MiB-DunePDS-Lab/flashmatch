@@ -13,7 +13,6 @@ void fm_parametrizer(){
   // --- CONFIGS ---------------------------------------------------------------
   MLLConfigs mll_conf = load_ana_config("./configs/ana_config.json");
   std::string sample_config_file = mll_conf.sample_config_file;
-  std::string calib_method       = mll_conf.calib_method;
   
   SampleConfigs sample_conf = load_sample_config("./configs/"+sample_config_file);
   std::string input_dir       = sample_conf.input_dir;
@@ -22,7 +21,7 @@ void fm_parametrizer(){
   double fit_trend_up         = sample_conf.fit_trend_up;
   
   // --- INPUTS ---------------------------------------------------------------
-  TFile* distribution_file = TFile::Open((input_dir+"MLL_Distributions_"+geom_identifier+"_"+calib_method+".root").c_str(), "READ");
+  TFile* distribution_file = TFile::Open((input_dir+"MLL_Distributions_"+geom_identifier+".root").c_str(), "READ");
   TH2D* h2_exp_reco        = static_cast<TH2D*>(distribution_file->Get("h2_exp_reco"));
   TEfficiency* he_hit_prob = static_cast<TEfficiency*>(distribution_file->Get("he_hit_prob"));
  
@@ -36,7 +35,7 @@ void fm_parametrizer(){
   std::vector<double> par1s, par2s, exp_phs;
   std::vector<double> err_par1, err_par2, err_exp_phs;
   
-  TFile* out_file = TFile::Open((input_dir+"MLL_Parametrizer_"+geom_identifier+"_"+calib_method+".root").c_str(), "RECREATE");
+  TFile* out_file = TFile::Open((input_dir+"MLL_Parametrizer_"+geom_identifier+".root").c_str(), "RECREATE");
   out_file->mkdir("projections");
   out_file->cd("projections");
   

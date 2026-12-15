@@ -199,7 +199,7 @@ def load_context(config_file: Path | str = "./configs/ana_config.json") -> dict:
 
     input_dir = Path(sample_config["input_dir"])
     preselection_suffix = "_preselected" if ana_config["use_preselection"] else ""
-    tag = f"{geom_identifier}_{ana_config['calib_method']}{preselection_suffix}"
+    tag = f"{geom_identifier}{preselection_suffix}"
     return {
         "input_dir": input_dir,
         "input_file": input_dir / f"MLL_Features_{tag}.root",

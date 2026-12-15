@@ -17,7 +17,6 @@
   "n_combinations": 10,
   "loop_on_tpc_clusters": true,
   "use_preselection": true,
-  "calib_method": "charge",
   "close_abs_dt": 2.0,
   "near_dt_min": -0.2,
   "near_dt_max": 4.0,

@@ -37,8 +37,9 @@ setup_run() {
   local n=$1 run=$2
   mkdir -p "$run/configs"
   ln -sf "$SRC_DIR/SolarNuAnaMerged.root" "$run/SolarNuAnaMerged.root"
+  # inputs made before the repository cleanup carry a _charge tag: link them under the current name
   for f in "$PARAM_DIR"/MLL_Parametrizer_*.root "$PARAM_DIR"/MLL_Distributions_*.root; do
-    [ -e "$f" ] && ln -sf "$f" "$run/$(basename "$f")"
+    b=$(basename "$f"); [ -e "$f" ] && ln -sf "$f" "$run/${b/_charge/}"
   done
   python3 - "$REPO" "$SAMPLE_JSON" "$run" "$n" <<'EOF'
 import json, shutil, sys

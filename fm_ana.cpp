@@ -23,7 +23,6 @@ void fm_ana(){
   std::string visibility_dir   = mll_conf.visibility_dir;
   size_t n_combinations        = mll_conf.n_combinations;
   bool loop_on_tpc_clusters    = mll_conf.loop_on_tpc_clusters;
-  std::string calib_method     = mll_conf.calib_method;
   float electron_lifetime     = mll_conf.electron_lifetime;
   
   SampleConfigs sample_conf = load_sample_config("./configs/"+sample_config_file);
@@ -43,7 +42,7 @@ void fm_ana(){
   TGraphErrors* g_par2   = setup.g_par2;
   TH2D* h2_exp_reco      = setup.h2_exp_reco;
 
-  TFile* distribution_file = TFile::Open((input_dir+"MLL_Distributions_"+geom_identifier+"_"+calib_method+".root").c_str(), "READ");
+  TFile* distribution_file = TFile::Open((input_dir+"MLL_Distributions_"+geom_identifier+".root").c_str(), "READ");
   TTree* tpc_pds_tree = static_cast<TTree*>(distribution_file->Get("tpc_pds_tree"));
   std::vector<size_t> MaxChargeIndxs = take_max_charge_indices(tpc_pds_tree, "iev", "charge");
   int ifile, iev;
@@ -70,7 +69,7 @@ void fm_ana(){
 
   // --- HISTOS -----------------------------------------------------------------
   std::string loop_string = (loop_on_tpc_clusters) ? "_LoopOnTPCClusters" : "_LoopOnPDSClusters";
-  TFile* out_file = TFile::Open((input_dir+"MLL_AnaOutput_"+geom_identifier+"_"+calib_method+loop_string+".root").c_str(), "RECREATE");
+  TFile* out_file = TFile::Open((input_dir+"MLL_AnaOutput_"+geom_identifier+loop_string+".root").c_str(), "RECREATE");
   float t_x_true, t_y_true, t_z_true, t_e_true, t_x_reco, t_y_reco, t_z_reco, t_e_reco, t_NLL, t_nhits;
   float f_x_true, f_y_true, f_z_true, f_e_true, f_x_reco, f_y_reco, f_z_reco, f_e_reco, f_NLL, f_nhits;
   std::vector<float>* t_reco_pes = nullptr; std::vector<float>* t_exp_phs = nullptr; std::vector<float>* t_reco_terms = nullptr; std::vector<float>* t_noreco_terms = nullptr;

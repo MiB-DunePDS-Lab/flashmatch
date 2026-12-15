@@ -541,9 +541,7 @@ inline LikelihoodSetup make_likelihood_computer(const MLLConfigs& mll_conf,
                                                 const SampleConfigs& sample_conf,
                                                 const DuneGeom& geom){
   LikelihoodSetup s;
-  const std::string tag = sample_conf.geom_identifier+"_"+mll_conf.calib_method;
-
-  const std::string param_name = sample_conf.input_dir+"MLL_Parametrizer_"+tag+".root";
+  const std::string param_name = sample_conf.input_dir+"MLL_Parametrizer_"+sample_conf.geom_identifier+".root";
   s.parametrizer_file = TFile::Open(param_name.c_str(), "READ");
   if (!s.parametrizer_file || s.parametrizer_file->IsZombie())
     throw std::runtime_error("Could not open parametrizer file: " + param_name);

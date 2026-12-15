@@ -235,7 +235,6 @@ struct MLLConfigs{
   size_t n_combinations;
   bool loop_on_tpc_clusters;
   bool use_preselection;
-  std::string calib_method; // tag of the MLL_* file names
   // Feature-maker windows and thresholds (optional in the json, defaults below)
   float close_abs_dt      = 2.0;  // |dt| < close_abs_dt -> "close" flashes [us]
   float near_dt_min       = -0.2; // near_dt_min < dt < near_dt_max -> "near" flashes [us]
@@ -270,7 +269,6 @@ inline MLLConfigs load_ana_config(const std::string &filename){
   config.n_combinations       = j.at("n_combinations").get<size_t>();
   config.loop_on_tpc_clusters = j.at("loop_on_tpc_clusters").get<bool>();
   config.use_preselection     = j.at("use_preselection").get<bool>();
-  config.calib_method         = j.at("calib_method").get<std::string>();
   config.close_abs_dt         = j.value("close_abs_dt", config.close_abs_dt);
   config.near_dt_min          = j.value("near_dt_min", config.near_dt_min);
   config.near_dt_max          = j.value("near_dt_max", config.near_dt_max);

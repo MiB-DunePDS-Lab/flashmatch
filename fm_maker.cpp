@@ -126,7 +126,6 @@ void fm_maker(){
   std::string sample_config_file = mll_conf.sample_config_file;
   float q_cut_high               = mll_conf.q_cut_high;
   bool use_preselection          = mll_conf.use_preselection;
-  std::string calib_method       = mll_conf.calib_method;
   const float close_abs_dt       = mll_conf.close_abs_dt;
   const float near_dt_min        = mll_conf.near_dt_min;
   const float near_dt_max        = mll_conf.near_dt_max;
@@ -183,7 +182,7 @@ void fm_maker(){
 
   // --- PREPARE OUTPUT -------------------------------------------------------
   std::string presel_suf = use_preselection ? "_preselected" : "";
-  TFile* out_file = TFile::Open((input_dir+"MLL_Features_"+geom_identifier+"_"+calib_method+presel_suf+".root").c_str(), "RECREATE");
+  TFile* out_file = TFile::Open((input_dir+"MLL_Features_"+geom_identifier+presel_suf+".root").c_str(), "RECREATE");
   TTree* feature_tree = new TTree("feature_tree", "feature_tree");
 
   Row r;

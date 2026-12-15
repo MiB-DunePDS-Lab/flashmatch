@@ -31,7 +31,6 @@ void fm_distributions(){
   float electron_lifetime          = mll_conf.electron_lifetime;
   float drift_velocity             = mll_conf.drift_velocity;
   double charge_to_energy          = mll_conf.charge_to_energy;
-  std::string calib_method         = mll_conf.calib_method;
   float LY_times_PDE               = light_yield * arapuca_pde; // Light yield times the arapuca pde
 
   SampleConfigs sample_conf = load_sample_config("./configs/"+sample_config_file);
@@ -67,7 +66,7 @@ void fm_distributions(){
 
 
   // --- PREPARE OUTPUT -------------------------------------------------------
-  TFile* out_file = TFile::Open((input_dir+"MLL_Distributions_"+geom_identifier+"_"+calib_method+".root").c_str(), "RECREATE");
+  TFile* out_file = TFile::Open((input_dir+"MLL_Distributions_"+geom_identifier+".root").c_str(), "RECREATE");
   TTree* anode_tree = new TTree("anode_tree", "anode_tree");
   anode_tree->Branch("anode_x", &anode_x);
   anode_tree->Fill();

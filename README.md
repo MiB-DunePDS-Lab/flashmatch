@@ -21,7 +21,8 @@ $E = Q\,e^{dt/\tau}\,k$, with the `ana_config.json` parameters:
 `charge_to_energy` ($k$, [MeV/(ADC·tick)]), $C_{cal} W_{ion}/(\beta R_c)$ with $C_{cal}=195.85$, $W_{ion}=23.6$ eV, $\beta=0.83$, $R_c=0.63$ (from Maritza);
 `drift_velocity` [cm/us], used to reconstruct the drift coordinate.
 They replace the deprecated `fm_calibrator.cpp` and its `MLL_Calibrator_*.root` file.
-`calib_method` is only the tag of the `MLL_*` file names.
+Output files are named `MLL_<Step>_<geom_identifier>[...].root` (before Dec 2026 they also
+carried a `_charge` tag after the geometry).
 
 
 **fm_distributions:** The script produces the *Reconstruction Probability vs Expcted #PE* plot, which

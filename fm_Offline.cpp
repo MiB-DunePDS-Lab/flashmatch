@@ -25,7 +25,6 @@ void fm_Offline(){
   std::string sample_config_file = mll_conf.sample_config_file;
   std::string ana_file_name      = mll_conf.ana_file_name;
   bool use_preselection          = mll_conf.use_preselection;
-  std::string calib_method       = mll_conf.calib_method;
 
   SampleConfigs sample_conf = load_sample_config("./configs/"+sample_config_file);
   std::string input_dir        = sample_conf.input_dir;
@@ -69,7 +68,7 @@ void fm_Offline(){
   LikelihoodComputer& likelihood_computer = *setup.computer;
 
   // --- OUTPUT PLOTS ---------------------------------------------------------
-  TFile* output_file = TFile::Open((input_dir+"/MLL_Offline_"+geom_identifier+"_"+calib_method+".root").c_str(), "RECREATE");
+  TFile* output_file = TFile::Open((input_dir+"/MLL_Offline_"+geom_identifier+".root").c_str(), "RECREATE");
   Long64_t nn = tree->Draw("SignalParticleX", "", "goff");
   float max_drift = (geom_identifier == "dune10kt") ?
                       TMath::MaxElement(tree->GetSelectedRows(), tree->GetV1()) :

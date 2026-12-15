@@ -30,7 +30,7 @@ s = json.loads(p.read_text())
 s["input_dir"] = str(run) + "/"
 p.write_text(json.dumps(s, indent=2) + "\n")
 EOF
-  for f in "$src"/MLL_Features_*.root; do ln -sf "$f" "$run/$(basename "$f")"; done
+  for f in "$src"/MLL_Features_*.root; do b=$(basename "$f"); ln -sf "$f" "$run/${b/_charge/}"; done
   for script in fm_LightGBM fm_match_quality; do
     (cd "$run" && python "$REPO/studies/nhit/train_fraction.py" "$FRACTION" "$script" ${SEED_ARGS[@]+"${SEED_ARGS[@]}"} > "log_$script.txt" 2>&1) \
       && echo "$script done: $run" || { echo "$script FAILED: $run"; exit 1; }
