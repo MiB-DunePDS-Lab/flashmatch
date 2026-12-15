@@ -7,7 +7,7 @@ The script deliberately separates three samples:
 * test: quote the final matching performance and make thesis plots.
 
 Most thesis-ready quantities are saved as ROOT objects. SHAP beeswarm and tree
-diagrams are saved as PDF/PNG because those visualisations are more naturally
+diagrams are saved as PDF because those visualisations are more naturally
 produced by the native Python packages.
 """
 
