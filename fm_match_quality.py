@@ -560,8 +560,7 @@ def main() -> None:
         axis.grid(alpha=0.3)
     np.atleast_1d(axes)[0].set_ylabel("Efficiency")
     np.atleast_1d(axes)[0].legend(fontsize=9, loc="lower left")
-    for suffix in ("pdf", "png"):
-        figure.savefig(output_base.with_name(output_base.name + f"_eff_vs_purity.{suffix}"), dpi=200)
+    figure.savefig(output_base.with_name(output_base.name + "_eff_vs_purity.pdf"), dpi=200)
     plt.close(figure)
 
     # --- Tables ----------------------------------------------------------------

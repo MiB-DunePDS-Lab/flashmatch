@@ -558,7 +558,6 @@ def make_gbdt_schematic(output_base: Path) -> ROOT.TCanvas:
     canvas.Modified()
     canvas.Update()
     canvas.SaveAs(str(output_base.with_name(output_base.name + "_gbdt_schematic.pdf")))
-    canvas.SaveAs(str(output_base.with_name(output_base.name + "_gbdt_schematic.png")))
     return canvas
 
 
@@ -627,7 +626,6 @@ def save_python_shap_plots(
     fig = plt.gcf()
     fig.axes[0].set_xlabel("SHAP value (impact on ranking score)")
     fig.savefig(output_base.with_name(output_base.name + "_shap_beeswarm.pdf"))
-    fig.savefig(output_base.with_name(output_base.name + "_shap_beeswarm.png"), dpi=220)
     plt.close(fig)
 
     top_features = np.argsort(mean_abs_shap)[::-1][:N_SHAP_DEPENDENCE]
@@ -645,7 +643,6 @@ def save_python_shap_plots(
         ax.set_ylabel(f"SHAP value for {feature_name}")
     fig.tight_layout()
     fig.savefig(output_base.with_name(output_base.name + "_shap_dependence.pdf"))
-    fig.savefig(output_base.with_name(output_base.name + "_shap_dependence.png"), dpi=220)
     plt.close(fig)
 
 
@@ -662,7 +659,6 @@ def save_first_tree_plot(model: lgb.Booster, output_base: Path) -> None:
         )
         fig = ax.figure
         fig.savefig(output_base.with_name(output_base.name + "_first_tree.pdf"))
-        fig.savefig(output_base.with_name(output_base.name + "_first_tree.png"), dpi=180)
         plt.close(fig)
     except Exception as error:
         print(f"Skipping first-tree rendering: {error}")
@@ -1007,13 +1003,6 @@ def main() -> None:
         str(output_base.with_name(output_base.name + "_model.txt")),
         num_iteration=model.best_iteration,
     )
-    with output_base.with_name(output_base.name + "_model.json").open(
-        "w",
-        encoding="utf-8",
-    ) as handle:
-        json.dump(model.dump_model(num_iteration=model.best_iteration), handle, indent=2)
-
-    test_df.to_csv(output_base.with_name(output_base.name + "_test_candidates.csv"), index=False)
     event_summary.to_csv(output_base.with_name(output_base.name + "_test_events.csv"), index=False)
     print_and_save_performance(
         output_base.with_name(output_base.name + "_performance.txt"),
