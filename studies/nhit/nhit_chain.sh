@@ -10,6 +10,7 @@
 #   OUT_DIR   parent of the run folders (required)
 #   STEPS     subset of "dist par ana offline maker lgbm mq" (default: all)
 #   JOBS      samples processed in parallel (default: 3)
+#   ANA_OVERRIDES  JSON object of ana_config keys to change in the run, e.g. '{"target_flash": "max_signal_pe"}'
 set -euo pipefail
 
 REPO=$(cd "$(dirname "$0")/../.." && pwd)
@@ -28,6 +29,7 @@ import json, os, shutil, sys
 from pathlib import Path
 repo, sample_json, run = Path(sys.argv[1]), Path(sys.argv[2]), Path(sys.argv[3])
 ana = json.loads((repo / "configs/ana_config.json").read_text())
+ana.update(json.loads(os.environ.get("ANA_OVERRIDES") or "{}"))
 sample = json.loads(sample_json.read_text())
 src = Path(sample["input_dir"]) / ana["ana_file_name"]
 link = run / ana["ana_file_name"]
