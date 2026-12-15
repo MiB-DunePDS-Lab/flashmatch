@@ -111,7 +111,7 @@ struct EventRow{
   int n_candidates;   // rows written to feature_tree for this event
   int has_label1;     // some candidate has purity > 0
   int has_label2;     // the target (cheat) flash is among the candidates
-  int matched_correctly;
+  int has_target;     // the cluster has a target flash (before the candidate cuts)
   int pass_q_cut;     // q_cut_low < charge < q_cut_high (stored, not applied)
   float charge;
   float x_true, y_true, z_true, e_true;
@@ -130,6 +130,7 @@ void fm_maker(){
   const float near_dt_min        = mll_conf.near_dt_min;
   const float near_dt_max        = mll_conf.near_dt_max;
   const int min_flash_nhits      = mll_conf.min_flash_nhits;
+  const std::string target_flash = mll_conf.target_flash;
 
   SampleConfigs sample_conf = load_sample_config("./configs/"+sample_config_file);
   std::string input_dir       = sample_conf.input_dir;
@@ -171,9 +172,7 @@ void fm_maker(){
   TTreeReaderArray<float> AdjOpFlashPur(treeReader, "AdjOpFlashPur");
   TTreeReaderArray<bool>  AdjOpFlashPreselection(treeReader, "AdjOpFlashPreselection");
   TTreeReaderArray<float> AdjOpFlashPEperOpDet(treeReader, "AdjOpFlashPEperOpDet");
-  TTreeReaderValue<float> MatchedOpFlashTime(treeReader, "MatchedOpFlashTime");
-  TTreeReaderValue<float> MatchedOpFlashPE(treeReader, "MatchedOpFlashPE");
-  TTreeReaderValue<bool>  MatchedOpFlashCorrectly(treeReader, "MatchedOpFlashCorrectly");
+  TTreeReaderArray<int>   AdjOpFlashPlane(treeReader, "AdjOpFlashPlane");
   // True variables -----------------------------------------------------------
   TTreeReaderValue<float> x_true(treeReader, "SignalParticleX");
   TTreeReaderValue<float> y_true(treeReader, "SignalParticleY");
@@ -248,7 +247,7 @@ void fm_maker(){
   event_tree->Branch("n_candidates", &ev.n_candidates, "n_candidates/I");
   event_tree->Branch("has_label1", &ev.has_label1, "has_label1/I");
   event_tree->Branch("has_label2", &ev.has_label2, "has_label2/I");
-  event_tree->Branch("matched_correctly", &ev.matched_correctly, "matched_correctly/I");
+  event_tree->Branch("has_target", &ev.has_target, "has_target/I");
   event_tree->Branch("pass_q_cut", &ev.pass_q_cut, "pass_q_cut/I");
   event_tree->Branch("charge", &ev.charge, "charge/F");
   event_tree->Branch("x_true", &ev.x_true, "x_true/F");
@@ -292,7 +291,9 @@ void fm_maker(){
     ev.n_candidates = 0;
     ev.has_label1 = 0;
     ev.has_label2 = 0;
-    ev.matched_correctly = *MatchedOpFlashCorrectly;
+    const int idx_target = target_flash_index(AdjOpFlashPE.GetSize(), AdjOpFlashPE, AdjOpFlashPur,
+                                              AdjOpFlashPlane, AdjOpFlashPreselection, target_flash);
+    ev.has_target = (idx_target >= 0);
     ev.pass_q_cut = (*Charge > q_cut_low && *Charge < q_cut_high);
     ev.charge = *Charge;
     ev.x_true = *x_true;
@@ -337,10 +338,8 @@ void fm_maker(){
       r.total_pe = AdjOpFlashPE[idx_flash];
       r.max_pe = AdjOpFlashMaxPE[idx_flash];
       r.e_reco = likelihood_computer.E_reco;
-      if (AdjOpFlashPE.At(idx_flash) == *MatchedOpFlashPE &&
-        AdjOpFlashTime.At(idx_flash) == *MatchedOpFlashTime &&
-        *MatchedOpFlashCorrectly)
-        r.label = 2; // Correctly matched flash
+      if (static_cast<int>(idx_flash) == idx_target)
+        r.label = 2;
       else
         r.label = AdjOpFlashPur[idx_flash] > 0. ? 1 : 0;
       r.reco_term_mean = likelihood_computer.reco_term_mean;

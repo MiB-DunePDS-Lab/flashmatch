@@ -31,6 +31,7 @@ void fm_distributions(){
   float electron_lifetime          = mll_conf.electron_lifetime;
   float drift_velocity             = mll_conf.drift_velocity;
   double charge_to_energy          = mll_conf.charge_to_energy;
+  std::string target_flash         = mll_conf.target_flash;
   float LY_times_PDE               = light_yield * arapuca_pde; // Light yield times the arapuca pde
 
   SampleConfigs sample_conf = load_sample_config("./configs/"+sample_config_file);
@@ -164,12 +165,13 @@ void fm_distributions(){
   int sn_iev = 0; int sn_flag = 0;
   float TrueX = 0.; float TrueY = 0.; float TrueZ = 0.; float MainE = 0.;
   float TrueE = 0.;
-  float MatchedOpFlashRecoX = 0.;
-  float MatchedOpFlashPurity = 0.;
-  // float MatchedOpFlashRecoY = 0.; float MatchedOpFlashRecoZ = 0.;
-  float MatchedOpFlashTime = 0.;
-  bool MatchedOpFlashCorrectly = false;
-  std::vector<double>* MatchedOpFlashPEperOpDet = nullptr;
+  std::vector<float>* AdjOpFlashPE         = nullptr;
+  std::vector<float>* AdjOpFlashPur        = nullptr;
+  std::vector<int>*   AdjOpFlashPlane      = nullptr;
+  std::vector<bool>*  AdjOpFlashPreselection = nullptr;
+  std::vector<float>* AdjOpFlashTime       = nullptr;
+  std::vector<float>* AdjOpFlashRecoX      = nullptr;
+  std::vector<float>* AdjOpFlashPEperOpDet = nullptr;
   float Charge = 0.;
   float tpc_time = 0.;
   float RecoY = 0.; float RecoZ = 0.;
@@ -186,13 +188,13 @@ void fm_distributions(){
 
   solarnu_tree->SetBranchAddress("MainE",                     &MainE);
 
-  solarnu_tree->SetBranchAddress("MatchedOpFlashRecoX",      &MatchedOpFlashRecoX);
-  // solarnu_tree->SetBranchAddress("MatchedOpFlashRecoY",      &MatchedOpFlashRecoY);
-  // solarnu_tree->SetBranchAddress("MatchedOpFlashRecoZ",      &MatchedOpFlashRecoZ);
-  solarnu_tree->SetBranchAddress("MatchedOpFlashTime",       &MatchedOpFlashTime);
-  solarnu_tree->SetBranchAddress("MatchedOpFlashPur",        &MatchedOpFlashPurity);
-  solarnu_tree->SetBranchAddress("MatchedOpFlashCorrectly",  &MatchedOpFlashCorrectly);
-  solarnu_tree->SetBranchAddress("MatchedOpFlashPEperOpDet", &MatchedOpFlashPEperOpDet);
+  solarnu_tree->SetBranchAddress("AdjOpFlashPE",           &AdjOpFlashPE);
+  solarnu_tree->SetBranchAddress("AdjOpFlashPur",          &AdjOpFlashPur);
+  solarnu_tree->SetBranchAddress("AdjOpFlashPlane",        &AdjOpFlashPlane);
+  solarnu_tree->SetBranchAddress("AdjOpFlashPreselection", &AdjOpFlashPreselection);
+  solarnu_tree->SetBranchAddress("AdjOpFlashTime",         &AdjOpFlashTime);
+  solarnu_tree->SetBranchAddress("AdjOpFlashRecoX",        &AdjOpFlashRecoX);
+  solarnu_tree->SetBranchAddress("AdjOpFlashPEperOpDet",   &AdjOpFlashPEperOpDet);
   solarnu_tree->SetBranchAddress("Charge",                   &Charge);
   solarnu_tree->SetBranchAddress("Time",                     &tpc_time);
 
@@ -204,13 +206,16 @@ void fm_distributions(){
   for (auto& idx_entry : MaxChargeIndxs){
     solarnu_tree->GetEntry(idx_entry);
     if (idx_entry % 300 == 0) std::cout << idx_entry <<"/"<< last_index << "\r" << std::flush;
-    if (!MatchedOpFlashCorrectly) continue;
+    const int idx_target = target_flash_index(AdjOpFlashPE->size(), *AdjOpFlashPE, *AdjOpFlashPur,
+                                              *AdjOpFlashPlane, *AdjOpFlashPreselection, target_flash);
+    if (idx_target < 0) continue;
+    const float target_time = AdjOpFlashTime->at(idx_target);
+    const float* target_pe_per_opdet = AdjOpFlashPEperOpDet->data() + idx_target*n_opdet;
     iev = sn_iev;
 
-    x_reco = MatchedOpFlashRecoX; y_reco = RecoY; z_reco = RecoZ;
+    x_reco = AdjOpFlashRecoX->at(idx_target); y_reco = RecoY; z_reco = RecoZ;
     x_true = TrueX; y_true = TrueY; z_true = TrueZ; e_true = TrueE;
     e_main = MainE;
-    // if (MatchedOpFlashPurity<0.9) continue;
 
 
     vertex_coor[0] = TrueX; vertex_coor[1] = TrueY; vertex_coor[2] = TrueZ;
@@ -232,11 +237,11 @@ void fm_distributions(){
     }
 
     charge = Charge;
-    double dt = tpc_time - MatchedOpFlashTime;
+    double dt = tpc_time - target_time;
     float x_sign = (geom_identifier == "dune10kt" && x_true <= 0) ? -1. : 1.;
     my_x_reco = (geom_identifier=="dune10kt") ? geom.anode_x+x_sign*dt*drift_velocity : geom.anode_x-dt*drift_velocity;
     e_reco = give_me_Ereco(charge, dt, electron_lifetime, charge_to_energy);
-    time_pds = MatchedOpFlashTime;
+    time_pds = target_time;
     time_tpc = tpc_time;
 
 
@@ -250,8 +255,8 @@ void fm_distributions(){
       if(exp_ph==0.) exp_ph = e_reco*LY_times_PDE*min_visibility; 
 
       // If recontructed ----------------------------------------------------
-      if (MatchedOpFlashPEperOpDet->at(idx_opdet)>0.) {
-        reco_pe = MatchedOpFlashPEperOpDet->at(idx_opdet);
+      if (target_pe_per_opdet[idx_opdet]>0.) {
+        reco_pe = target_pe_per_opdet[idx_opdet];
 
         h_exp->Fill(exp_ph);
         h_expreco->Fill(exp_ph);

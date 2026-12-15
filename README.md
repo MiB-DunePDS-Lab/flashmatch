@@ -60,6 +60,12 @@ Outputs: `.root`, `_classifier_{any,target}.txt`, `_eff_vs_purity.pdf`,
   (fiducial volume of `fm_distributions`), `q_cut_high` (cluster charge upper cut);
 - `n_combinations` (fake clusters per event in `fm_ana`), `loop_on_tpc_clusters`;
 - `use_preselection` (candidates must pass `AdjOpFlashPreselection`);
+- `target_flash`: the target ("cheat") flash of a cluster, among its own adjacent flashes
+  that are preselected, on plane 0 and with purity > 0: `max_pe` (largest total PE, as
+  SolarNuAna's cheat) or `max_signal_pe` (largest PE × purity). It feeds the likelihood
+  inputs (`fm_distributions`), label 2 (`fm_maker`) and the cheat of `fm_Offline`.
+  SolarNuAna's `MatchedOpFlash*` is not used: in cheat mode it is not reset between the
+  clusters of an event;
 - optional, feature maker: `close_abs_dt`, `near_dt_min`, `near_dt_max` [us],
   `hit_exp_threshold` [PE], `min_flash_nhits` (offline NHits cut on candidates, 0 = off).
 

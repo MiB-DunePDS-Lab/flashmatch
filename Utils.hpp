@@ -240,6 +240,7 @@ struct MLLConfigs{
   float near_dt_max       = 4.0;
   float hit_exp_threshold = 1.5;  // expected PE above which an opdet counts in nhit_expected
   int min_flash_nhits     = 0;    // offline cut: candidate flashes need NHits >= this (0 = no cut)
+  std::string target_flash = "max_pe"; // target (cheat) flash criterion, see target_flash_index
 };
 
 inline MLLConfigs load_ana_config(const std::string &filename){
@@ -272,8 +273,34 @@ inline MLLConfigs load_ana_config(const std::string &filename){
   config.near_dt_max          = j.value("near_dt_max", config.near_dt_max);
   config.hit_exp_threshold    = j.value("hit_exp_threshold", config.hit_exp_threshold);
   config.min_flash_nhits      = j.value("min_flash_nhits", config.min_flash_nhits);
+  config.target_flash         = j.value("target_flash", config.target_flash);
+  if (config.target_flash != "max_pe" && config.target_flash != "max_signal_pe")
+    throw std::runtime_error("target_flash must be max_pe or max_signal_pe, not " + config.target_flash);
 
   return config;
+}
+
+// Target ("cheat") flash of a cluster, from its own adjacent flashes: among those that
+// pass the SolarNuAna preselection, lie on plane 0 and have purity > 0, the one with the
+// largest total PE ("max_pe", SolarNuAna's cheat criterion) or the largest signal PE,
+// PE x purity ("max_signal_pe"). First one on ties, -1 if there is none.
+// SolarNuAna's MatchedOpFlash is not used: in cheat mode it is not reset between the
+// clusters of an event, so a later cluster can inherit the flash of an earlier one.
+template <class FloatArray, class IntArray, class BoolArray>
+inline int target_flash_index(size_t n_flashes, const FloatArray& pe, const FloatArray& purity,
+                              const IntArray& plane, const BoolArray& preselection,
+                              const std::string& criterion){
+  int best = -1;
+  float best_score = 0.;
+  for (size_t i = 0; i < n_flashes; i++){
+    if (!preselection[i] || plane[i] != 0 || !(purity[i] > 0.)) continue;
+    const float score = (criterion == "max_signal_pe") ? pe[i]*purity[i] : pe[i];
+    if (best < 0 || score > best_score){
+      best = static_cast<int>(i);
+      best_score = score;
+    }
+  }
+  return best;
 }
 
 // Drift direction of a cluster from its (reconstructed) TPC index.

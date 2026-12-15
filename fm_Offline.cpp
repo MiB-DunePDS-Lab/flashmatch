@@ -56,11 +56,7 @@ void fm_Offline(){
   TTreeReaderArray<float> MAdjFlashPE(treeReader, "AdjOpFlashPE");
   TTreeReaderArray<bool>  AdjOpFlashPreselection(treeReader, "AdjOpFlashPreselection");
   TTreeReaderArray<float> MAdjFlashPEperOpDet(treeReader, "AdjOpFlashPEperOpDet");
-  // Matched flash stuff
-  TTreeReaderValue<float> MatchedOpFlashTime(treeReader, "MatchedOpFlashTime");
-  TTreeReaderValue<float> MatchedOpFlashPE(treeReader, "MatchedOpFlashPE");
-  TTreeReaderArray<float> MatchedOpFlashPEperOpDet(treeReader, "MatchedOpFlashPEperOpDet");
-  TTreeReaderValue<bool> MatchedOpFlashCorrectly(treeReader, "MatchedOpFlashCorrectly");
+  TTreeReaderArray<int>   MAdjFlashPlane(treeReader, "AdjOpFlashPlane");
 
   
   // --- LikelihoodComputer -----------------------------------------------------
@@ -168,6 +164,8 @@ void fm_Offline(){
     }
 
     int idx_selected_max = -1;
+    const int idx_target = target_flash_index(MAdjFlashPE.GetSize(), MAdjFlashPE, MAdjFlashPur,
+                                              MAdjFlashPlane, AdjOpFlashPreselection, mll_conf.target_flash);
     int idx_selected_cheat = -1;
     int idx_selected = -1;
     float max_pe = -10000.;
@@ -191,7 +189,7 @@ void fm_Offline(){
       offline_likelihood = offline_likelihood/(flash_nhits*flash_nhits);
       // offline_likelihood *= flash_fast; // Scale the likelihood by the flash fast component
 
-      if (MAdjFlashPE.At(idx_flash) == *MatchedOpFlashPE && MAdjFlashTime.At(idx_flash) == *MatchedOpFlashTime){
+      if (static_cast<int>(idx_flash) == idx_target){
         h_LL_target->Fill(offline_likelihood);
         for (auto& term : reco_terms) h_TargetRecoTerms->Fill(-term);
         for (auto& term : noreco_terms) h_TargetNoRecoTerms->Fill(-term);
@@ -220,7 +218,7 @@ void fm_Offline(){
         idx_selected_max = idx_flash;
       }
       // Cheating: select the flash that matches the true flash
-      if (*MatchedOpFlashCorrectly && MAdjFlashPE.At(idx_flash) == *MatchedOpFlashPE && MAdjFlashTime.At(idx_flash) == *MatchedOpFlashTime){
+      if (static_cast<int>(idx_flash) == idx_target){
         idx_selected_cheat = idx_flash;
         t_ll = offline_likelihood;
         t_nhits = flash_nhits;
@@ -253,12 +251,12 @@ void fm_Offline(){
    
     float x_drift = geom_identifier == "dune10kt" ? abs(*SignalParticleX) : geom.anode_x-(*SignalParticleX);
     he_EffvsDrift->Fill((purity>0.), x_drift);
-    he_EffvsDrift_cheat->Fill(*MatchedOpFlashCorrectly, x_drift);
+    he_EffvsDrift_cheat->Fill(idx_target >= 0, x_drift);
     if (idx_selected_max>=0) he_EffvsDrift_maxpe->Fill((MAdjFlashPur.At(idx_selected_max))>0., x_drift);
     else he_EffvsDrift_maxpe->Fill(false, x_drift);
 
     if (purity > 0.) n_match++;
-    if(*MatchedOpFlashCorrectly) n_match_cheating++;
+    if (idx_target >= 0) n_match_cheating++;
 
     // Fill output tree
     e_true = *SignalParticleE;
