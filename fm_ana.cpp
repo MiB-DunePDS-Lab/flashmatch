@@ -42,14 +42,13 @@ void fm_ana(){
   TFile* distribution_file = TFile::Open((input_dir+"MLL_Distributions_"+geom_identifier+".root").c_str(), "READ");
   TTree* tpc_pds_tree = static_cast<TTree*>(distribution_file->Get("tpc_pds_tree"));
   std::vector<size_t> MaxChargeIndxs = take_max_charge_indices(tpc_pds_tree, "iev", "charge");
-  int ifile, iev;
+  int iev;
   float charge, time_tpc, time_pds, y_reco, z_reco, e_reco;
   float x_true, y_true, z_true, e_true, e_main;
   std::vector<float>* reco_pes = nullptr;
   std::vector<float>* exp_phs = nullptr;
   tpc_pds_tree->SetBranchAddress("reco_pes", &reco_pes);
   tpc_pds_tree->SetBranchAddress("exp_phs", &exp_phs);
-  tpc_pds_tree->SetBranchAddress("ifile", &ifile);
   tpc_pds_tree->SetBranchAddress("iev", &iev);
   tpc_pds_tree->SetBranchAddress("charge", &charge);
   tpc_pds_tree->SetBranchAddress("time_tpc", &time_tpc);

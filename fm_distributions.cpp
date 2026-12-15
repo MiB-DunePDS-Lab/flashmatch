@@ -72,14 +72,13 @@ void fm_distributions(){
   anode_tree->Fill();
 
   TTree* tpc_pds_tree = new TTree("tpc_pds_tree", "tpc_pds_tree");
-  Int_t ifile, iev;
+  Int_t iev;
   float charge, time_tpc, time_pds, my_x_reco, x_reco, y_reco, z_reco, e_reco;
   float x_true, y_true, z_true, e_true, e_main;
   std::vector<float>* reco_pes          = nullptr;
   std::vector<float>* exp_phs           = nullptr;
   std::vector<int>* opdets              = nullptr;
 
-  tpc_pds_tree->Branch("ifile",     &ifile);
   tpc_pds_tree->Branch("iev",       &iev);
   tpc_pds_tree->Branch("charge",    &charge);
   tpc_pds_tree->Branch("my_x_reco", &my_x_reco);
