@@ -19,5 +19,5 @@
   "near_dt_min": -0.2,
   "near_dt_max": 4.0,
   "hit_exp_threshold": 1.5,
-  "target_flash": "max_pe"
+  "target_flash": "max_signal_pe"
 }

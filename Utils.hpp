@@ -240,7 +240,7 @@ struct MLLConfigs{
   float near_dt_max       = 4.0;
   float hit_exp_threshold = 1.5;  // expected PE above which an opdet counts in nhit_expected
   int min_flash_nhits     = 0;    // offline cut: candidate flashes need NHits >= this (0 = no cut)
-  std::string target_flash = "max_pe"; // target (cheat) flash criterion, see target_flash_index
+  std::string target_flash = "max_signal_pe"; // target (cheat) flash criterion, see target_flash_index
 };
 
 inline MLLConfigs load_ana_config(const std::string &filename){

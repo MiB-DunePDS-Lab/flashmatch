@@ -62,7 +62,7 @@ Outputs: `.root`, `_classifier_{any,target}.txt`, `_eff_vs_purity.pdf`,
 - `use_preselection` (candidates must pass `AdjOpFlashPreselection`);
 - `target_flash`: the target ("cheat") flash of a cluster, among its own adjacent flashes
   that are preselected, on plane 0 and with purity > 0: `max_pe` (largest total PE, as
-  SolarNuAna's cheat) or `max_signal_pe` (largest PE × purity). It feeds the likelihood
+  SolarNuAna's cheat) or `max_signal_pe` (largest PE × purity, default). It feeds the likelihood
   inputs (`fm_distributions`), label 2 (`fm_maker`) and the cheat of `fm_Offline`.
   SolarNuAna's `MatchedOpFlash*` is not used: in cheat mode it is not reset between the
   clusters of an event;
