@@ -12,8 +12,6 @@
   "min_visibility": 1e-15,
   "yz_fiducial_cut": 20,
   "x_fiducial_cut": 20,
-  "verbose": true,
-  "apply_cut": true,
   "n_combinations": 10,
   "loop_on_tpc_clusters": true,
   "use_preselection": true,

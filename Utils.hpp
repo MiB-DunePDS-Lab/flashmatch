@@ -227,7 +227,6 @@ struct MLLConfigs{
   float min_visibility;
   float yz_fiducial_cut;
   float x_fiducial_cut;
-  // bool verbose;
   float q_cut_high;
   float electron_lifetime; // in microseconds
   float drift_velocity;    // [cm/us]
@@ -261,7 +260,6 @@ inline MLLConfigs load_ana_config(const std::string &filename){
   config.min_visibility       = j.at("min_visibility").get<float>();
   config.yz_fiducial_cut      = j.at("yz_fiducial_cut").get<float>();
   config.x_fiducial_cut       = j.at("x_fiducial_cut").get<float>();
-  // config.verbose              = j.at("verbose").get<bool>();
   config.q_cut_high           = j.at("q_cut_high").get<float>();
   config.electron_lifetime   = j.at("electron_lifetime").get<float>();
   config.drift_velocity      = j.at("drift_velocity").get<float>();
@@ -292,7 +290,6 @@ struct SampleConfigs{
   double fit_trend_up;
   double trend_thr;
   double q_cut_low;
-  bool apply_cut;                 
 };
 
 inline SampleConfigs load_sample_config(const std::string &filename){
@@ -310,7 +307,6 @@ inline SampleConfigs load_sample_config(const std::string &filename){
   config.fit_trend_up      = j.at("fit_trend_up").get<double>();
   config.trend_thr         = j.at("trend_thr").get<double>();
   config.q_cut_low         = j.at("q_cut_low").get<double>();
-  config.apply_cut         = j.at("apply_cut").get<bool>();
   return config;
 }
 
