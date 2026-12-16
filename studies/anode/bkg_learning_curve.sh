@@ -2,7 +2,8 @@
 # Learning curve: rerun fm_LightGBM.py and fm_match_quality.py of an existing run folder with
 # a fraction of its train/validation events and another training seed
 # (studies/nhit/train_fraction.py; the test events stay those of the run). Each point goes to
-# $OUT_DIR/<run name>/f<fraction>_s<seed>/, with the run's feature files linked.
+# $OUT_DIR/<run>/f<fraction>_s<seed>/, with the run's feature files linked; <run> is the run's
+# path relative to the parent of $OUT_DIR (its name if it is elsewhere).
 #
 # Usage:  OUT_DIR=... [FRACTIONS="0.25 0.5 0.75 1.0"] [SEEDS="571 1"] [JOBS=3] \
 #           studies/anode/bkg_learning_curve.sh RUN_DIR [...]
@@ -16,8 +17,10 @@ JOBS=${JOBS:-3}
 source ~/CERN/env/bin/activate >/dev/null 2>&1 || true
 
 point() {
-  local src=$1 frac=$2 seed=$3 run
-  run="$OUT_DIR/$(basename "$src")/f${frac}_s${seed}"
+  local src=$1 frac=$2 seed=$3 run name parent
+  parent=$(cd "$OUT_DIR/.." 2>/dev/null && pwd || dirname "$OUT_DIR")
+  case "$src" in "$parent"/*) name=${src#"$parent"/} ;; *) name=$(basename "$src") ;; esac
+  run="$OUT_DIR/$name/f${frac}_s${seed}"
   mkdir -p "$run/configs"
   cp "$src"/configs/*.json "$run/configs/"
   python3 - "$run" <<'EOF'
