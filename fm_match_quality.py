@@ -44,6 +44,8 @@ from sklearn.metrics import roc_auc_score
 
 import fm_LightGBM as fm
 
+ROOT.gROOT.SetBatch(True)
+
 
 N_FOLDS = 5
 N_BOOTSTRAP = 500
