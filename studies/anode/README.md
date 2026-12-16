@@ -15,6 +15,10 @@ from the repository root with the Python environment active.
 | `bkg_matched_subset.py` | Step 3: the 100 cm background production (`with_bkg_3hits_v11`) restricted to the events of the 200 cm one |
 | `bkg_steps_plots.py` | Step 3: matching efficiency vs drift of Oracle, GBDT, λ' and max PE for NHits ≥ 6 → 3, v10 → v11 and 100 → 200 cm, all on the same events (thesis-style ROOT figures) |
 | `bkg_ellipse_compare.py` | Step 3: 100 vs 200 cm ellipse after the full offline chain (`studies/nhit/nhit_chain.sh`, run folders in `anode/bkg_ellipse/runs/`) |
+| `ellipse_shape.py` | Step 4A: which drift dependence the ellipse needs. Signal coverage (signal-only files) against background candidates (200 cm production) for fixed, linear-in-dT, resolution-scaled and optimal radii; writes the shapes for the scan (`anode/ellipse/shape/`) |
+| `ellipse_scan.sh` | Step 4: offline ellipse configurations (`adj_ellipse_*` in `ana_config`) on one production, same parametrizer and truth split, maker → LightGBM → match quality |
+| `ellipse_closure.py` | Step 4: compares the `fm_maker` outputs of two runs event by event (e.g. 100 cm emulated from the 200 cm production against the 100 cm production) |
+| `ellipse_compare.py` | Step 4: the scan configurations on the same test events: every method, paired differences to a reference, drift bins, efficiency against candidates per event |
 
 Production (gpvm):
 - Code: `/exp/dune/app/users/fgalizzi/fm` (dunesw v11_01_00d00, e28:prof). duneana branch `fgalizzi_fm_debug` from `fgalizzi_mll_flashmatch`, plus:
