@@ -74,7 +74,7 @@ CLUSTER = ["Event", "Flag", "Charge", "Time", "TPC", "NHits", "RecoY", "RecoZ",
            "MatchedOpFlashPE", "MatchedOpFlashPur"]
 
 
-def load(inputs: Path):
+def load(inputs: Path, extra_truth: tuple = ()):
     truths, clusters, config = [], [], None
     for ifile, path in enumerate(sorted(inputs.glob("anode_f*.root"))):
         with uproot.open(path) as f:
@@ -82,7 +82,7 @@ def load(inputs: Path):
             if config is None:
                 config = {k: d["ConfigTree"][k].array(library="np")[0] for k in d["ConfigTree"].keys()
                           if k.startswith(("AdjOpFlash", "OpFlashAlgo", "MaxSignalK"))}
-            t = d["MCTruthTree"].arrays(TRUTH)
+            t = d["MCTruthTree"].arrays(TRUTH + list(extra_truth))
             c = d["SolarNuAnaTree"].arrays(CLUSTER)
         truths.append(ak.with_field(t, ifile, "file"))
         clusters.append(ak.with_field(c, ifile, "file"))
@@ -307,6 +307,17 @@ def anode_drift(df: pd.DataFrame):
     return ANODE_X - df.x_true
 
 
+def prepare(inputs: Path, extra_truth: tuple = ()):
+    """Truth events, their largest-charge clusters (with the true X), the config and the drift time."""
+    truth, clusters, cfg = load(inputs, extra_truth)
+    clus = largest_charge_cluster(clusters)
+    xs = {(int(f), int(e), int(g)): float(x) for f, e, g, x in
+          zip(truth.file, truth.Event, truth.Flag, truth.SignalParticleX)}
+    clus = ak.with_field(clus, [xs.get((int(f), int(e), int(g)), np.nan)
+                                for f, e, g in zip(clus.file, clus.Event, clus.Flag)], "SignalParticleX")
+    return truth, clus, cfg, drift_time(clus, ANODE_X)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--inputs", type=Path, default=DEFAULT_INPUTS)
@@ -314,13 +325,7 @@ def main():
     args = parser.parse_args()
     args.out.mkdir(parents=True, exist_ok=True)
 
-    truth, clusters, cfg = load(args.inputs)
-    clus = largest_charge_cluster(clusters)
-    xs = {(int(f), int(e), int(g)): float(x) for f, e, g, x in
-          zip(truth.file, truth.Event, truth.Flag, truth.SignalParticleX)}
-    clus = ak.with_field(clus, [xs.get((int(f), int(e), int(g)), np.nan)
-                                for f, e, g in zip(clus.file, clus.Event, clus.Flag)], "SignalParticleX")
-    t_drift = drift_time(clus, ANODE_X)
+    truth, clus, cfg, t_drift = prepare(args.inputs)
 
     df = classify(truth, clus, cfg, t_drift)
     df["drift"] = anode_drift(df)
