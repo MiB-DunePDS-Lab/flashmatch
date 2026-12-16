@@ -3,6 +3,7 @@
 
 // GENERAL
 #include "TFile.h"
+#include <algorithm>
 #include <cstddef>
 #include <vector>
 #include <iostream>
@@ -241,6 +242,10 @@ struct MLLConfigs{
   float hit_exp_threshold = 1.5;  // expected PE above which an opdet counts in nhit_expected
   int min_flash_nhits     = 0;    // offline cut: candidate flashes need NHits >= this (0 = no cut)
   std::string target_flash = "max_signal_pe"; // target (cheat) flash criterion, see target_flash_index
+  // Offline adjacency ellipse, see adj_ellipse_mask (off by default)
+  std::vector<float> adj_ellipse_r;     // cathode radius [cm]; one value = fixed, more = at the adj_ellipse_dt nodes
+  std::vector<float> adj_ellipse_dt;    // dT = t_cluster - t_flash nodes [us], ascending
+  float adj_ellipse_r_other = 0.;       // membrane/end-cap 3D radius [cm] (0 = off)
 };
 
 inline MLLConfigs load_ana_config(const std::string &filename){
@@ -276,6 +281,12 @@ inline MLLConfigs load_ana_config(const std::string &filename){
   config.target_flash         = j.value("target_flash", config.target_flash);
   if (config.target_flash != "max_pe" && config.target_flash != "max_signal_pe")
     throw std::runtime_error("target_flash must be max_pe or max_signal_pe, not " + config.target_flash);
+  config.adj_ellipse_r        = j.value("adj_ellipse_r", config.adj_ellipse_r);
+  config.adj_ellipse_dt       = j.value("adj_ellipse_dt", config.adj_ellipse_dt);
+  config.adj_ellipse_r_other  = j.value("adj_ellipse_r_other", config.adj_ellipse_r_other);
+  if (config.adj_ellipse_r.size() > 1 && (config.adj_ellipse_dt.size() != config.adj_ellipse_r.size() ||
+      !std::is_sorted(config.adj_ellipse_dt.begin(), config.adj_ellipse_dt.end())))
+    throw std::runtime_error("adj_ellipse_dt needs one ascending dT [us] per adj_ellipse_r value");
 
   return config;
 }
@@ -286,14 +297,16 @@ inline MLLConfigs load_ana_config(const std::string &filename){
 // PE x purity ("max_signal_pe"). First one on ties, -1 if there is none.
 // SolarNuAna's MatchedOpFlash is not used: in cheat mode it is not reset between the
 // clusters of an event, so a later cluster can inherit the flash of an earlier one.
+// inside: optional mask of the flashes kept by the offline ellipse (adj_ellipse_mask).
 template <class FloatArray, class IntArray, class BoolArray>
 inline int target_flash_index(size_t n_flashes, const FloatArray& pe, const FloatArray& purity,
                               const IntArray& plane, const BoolArray& preselection,
-                              const std::string& criterion){
+                              const std::string& criterion, const std::vector<char>& inside = {}){
   int best = -1;
   float best_score = 0.;
   for (size_t i = 0; i < n_flashes; i++){
     if (!preselection[i] || plane[i] != 0 || !(purity[i] > 0.)) continue;
+    if (!inside.empty() && !inside[i]) continue;
     const float score = (criterion == "max_signal_pe") ? pe[i]*purity[i] : pe[i];
     if (best < 0 || score > best_score){
       best = static_cast<int>(i);
@@ -301,6 +314,41 @@ inline int target_flash_index(size_t n_flashes, const FloatArray& pe, const Floa
     }
   }
   return best;
+}
+
+// Offline adjacency ellipse (adj_ellipse_* in ana_config), applied as if SolarNuAna had produced it:
+// it can only shrink the production one. Cathode flashes (plane 0; every flash in dune10kt): Y-Z distance
+// to the cluster at most r(dT), dT = t_cluster - t_flash, r linear in dT between the adj_ellipse_dt nodes
+// and constant outside them. VD membrane (planes 1, 2) and end-cap (3, 4) flashes: 3D distance at most
+// adj_ellipse_r_other, using SolarNuAna's R = sqrt(dX^2 + dZ^2) (membranes) or sqrt(dX^2 + dY^2) (end caps).
+inline float adj_ellipse_radius(const MLLConfigs& c, float dt){
+  const std::vector<float>& r = c.adj_ellipse_r;
+  const std::vector<float>& t = c.adj_ellipse_dt;
+  if (r.size() == 1 || dt <= t.front()) return r.front();
+  if (dt >= t.back()) return r.back();
+  const size_t k = std::upper_bound(t.begin(), t.end(), dt) - t.begin();
+  return r[k-1] + (r[k] - r[k-1]) * (dt - t[k-1]) / (t[k] - t[k-1]);
+}
+
+template <class FloatArray, class IntArray>
+inline std::vector<char> adj_ellipse_mask(const MLLConfigs& c, const std::string& geom_identifier,
+                                          float cluster_time, float cluster_y, float cluster_z, size_t n_flashes,
+                                          const FloatArray& time, const IntArray& plane, const FloatArray& y,
+                                          const FloatArray& z, const FloatArray& r){
+  std::vector<char> inside(n_flashes, 1);
+  for (size_t i = 0; i < n_flashes; i++){
+    const float dy = cluster_y - y[i], dz = cluster_z - z[i];
+    if (geom_identifier == "dune10kt" || plane[i] == 0){
+      if (c.adj_ellipse_r.empty()) continue;
+      const float rad = adj_ellipse_radius(c, cluster_time - time[i]);
+      inside[i] = dy*dy + dz*dz <= rad*rad;
+    }
+    else if (c.adj_ellipse_r_other > 0){
+      const float d = (plane[i] == 1 || plane[i] == 2) ? dy : dz;
+      inside[i] = r[i]*r[i] + d*d <= c.adj_ellipse_r_other*c.adj_ellipse_r_other;
+    }
+  }
+  return inside;
 }
 
 // Drift direction of a cluster from its (reconstructed) TPC index.

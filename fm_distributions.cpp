@@ -171,6 +171,9 @@ void fm_distributions(){
   std::vector<bool>*  AdjOpFlashPreselection = nullptr;
   std::vector<float>* AdjOpFlashTime       = nullptr;
   std::vector<float>* AdjOpFlashRecoX      = nullptr;
+  std::vector<float>* AdjOpFlashRecoY      = nullptr;
+  std::vector<float>* AdjOpFlashRecoZ      = nullptr;
+  std::vector<float>* AdjOpFlashR          = nullptr;
   std::vector<float>* AdjOpFlashPEperOpDet = nullptr;
   float Charge = 0.;
   float tpc_time = 0.;
@@ -194,6 +197,9 @@ void fm_distributions(){
   solarnu_tree->SetBranchAddress("AdjOpFlashPreselection", &AdjOpFlashPreselection);
   solarnu_tree->SetBranchAddress("AdjOpFlashTime",         &AdjOpFlashTime);
   solarnu_tree->SetBranchAddress("AdjOpFlashRecoX",        &AdjOpFlashRecoX);
+  solarnu_tree->SetBranchAddress("AdjOpFlashRecoY",        &AdjOpFlashRecoY);
+  solarnu_tree->SetBranchAddress("AdjOpFlashRecoZ",        &AdjOpFlashRecoZ);
+  solarnu_tree->SetBranchAddress("AdjOpFlashR",            &AdjOpFlashR);
   solarnu_tree->SetBranchAddress("AdjOpFlashPEperOpDet",   &AdjOpFlashPEperOpDet);
   solarnu_tree->SetBranchAddress("Charge",                   &Charge);
   solarnu_tree->SetBranchAddress("Time",                     &tpc_time);
@@ -206,8 +212,11 @@ void fm_distributions(){
   for (auto& idx_entry : MaxChargeIndxs){
     solarnu_tree->GetEntry(idx_entry);
     if (idx_entry % 300 == 0) std::cout << idx_entry <<"/"<< last_index << "\r" << std::flush;
+    const std::vector<char> in_ellipse = adj_ellipse_mask(mll_conf, geom_identifier, tpc_time, RecoY, RecoZ,
+                                                          AdjOpFlashPE->size(), *AdjOpFlashTime, *AdjOpFlashPlane,
+                                                          *AdjOpFlashRecoY, *AdjOpFlashRecoZ, *AdjOpFlashR);
     const int idx_target = target_flash_index(AdjOpFlashPE->size(), *AdjOpFlashPE, *AdjOpFlashPur,
-                                              *AdjOpFlashPlane, *AdjOpFlashPreselection, target_flash);
+                                              *AdjOpFlashPlane, *AdjOpFlashPreselection, target_flash, in_ellipse);
     if (idx_target < 0) continue;
     const float target_time = AdjOpFlashTime->at(idx_target);
     const float* target_pe_per_opdet = AdjOpFlashPEperOpDet->data() + idx_target*n_opdet;

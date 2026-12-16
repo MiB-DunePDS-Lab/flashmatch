@@ -68,6 +68,16 @@ Outputs: `.root`, `_classifier_{any,target}.txt`, `_eff_vs_purity.pdf`,
   clusters of an event;
 - optional, feature maker: `close_abs_dt`, `near_dt_min`, `near_dt_max` [us],
   `hit_exp_threshold` [PE], `min_flash_nhits` (offline NHits cut on candidates, 0 = off);
+- optional, offline adjacency ellipse (off by default; `fm_distributions`, `fm_Offline`,
+  `fm_maker`): the adjacent flashes are cut as if SolarNuAna had used a smaller ellipse, before
+  the target is chosen, so it can only shrink the production one.
+  - `adj_ellipse_r` [cm]: maximum Y–Z distance between cluster and cathode (plane 0) flash. One
+    value is a fixed radius. More values are radii at the `adj_ellipse_dt` nodes [us] of
+    dT = t_cluster − t_flash, linear in between and constant outside: a radius that depends
+    on the drift the pair implies (dT = 0 at the anode).
+  - `adj_ellipse_r_other` [cm]: 3D radius for membrane and end-cap flashes (0 = keep them all).
+
+  In dune10kt `adj_ellipse_r` applies to every flash.
 - optional, ML steps: `split_key`, how events go to train/validation/test (70/15/15):
   `event_id` (default, seeded shuffle of the event index) or `truth` (by a hash of the rounded
   true energy and position, so samples that share events share the split and their

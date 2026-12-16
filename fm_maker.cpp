@@ -107,7 +107,7 @@ struct Row{
 struct EventRow{
   int event_id;
   int tpc;
-  int n_adj_flashes;  // AdjOpFlash entries stored by SolarNuAna
+  int n_adj_flashes;  // AdjOpFlash entries stored by SolarNuAna (inside the offline ellipse, if set)
   int n_candidates;   // rows written to feature_tree for this event
   int has_label1;     // some candidate has purity > 0
   int has_label2;     // the target (cheat) flash is among the candidates
@@ -256,12 +256,17 @@ void fm_maker(){
   event_tree->Branch("e_true", &ev.e_true, "e_true/F");
 
 
-  // A flash is a candidate if it passes the SolarNuAna preselection (when used)
-  // and the offline minimum number of optical hits (min_flash_nhits, 0 = off).
+  // A flash is a candidate if it is inside the offline ellipse (adj_ellipse_*, default off),
+  // passes the SolarNuAna preselection (when used) and the offline minimum number of optical
+  // hits (min_flash_nhits, 0 = off).
+  std::vector<char> in_ellipse;
   auto pass_flash = [&](size_t i){
-    return (!use_preselection || AdjOpFlashPreselection.At(i)) && AdjOpFlashNHits.At(i) >= min_flash_nhits;
+    return in_ellipse[i] && (!use_preselection || AdjOpFlashPreselection.At(i)) && AdjOpFlashNHits.At(i) >= min_flash_nhits;
   };
   if (min_flash_nhits > 0) std::cout << "Offline cut: candidate flashes need NHits >= " << min_flash_nhits << std::endl;
+  if (!mll_conf.adj_ellipse_r.empty() || mll_conf.adj_ellipse_r_other > 0)
+    std::cout << "Offline ellipse: " << mll_conf.adj_ellipse_r.size() << " cathode node(s), membrane/end-cap radius "
+              << mll_conf.adj_ellipse_r_other << " cm" << std::endl;
 
   bool black_list_created = false;
   std::vector<float> dummy_vec, dummy_vec2;
@@ -285,14 +290,16 @@ void fm_maker(){
     r.z_true = *z_true;
     r.e_true = *e_true;
 
+    in_ellipse = adj_ellipse_mask(mll_conf, geom_identifier, *Time, *RecoY, *RecoZ, AdjOpFlashTime.GetSize(),
+                                  AdjOpFlashTime, AdjOpFlashPlane, AdjOpFlashRecoY, AdjOpFlashRecoZ, AdjOpFlashR);
     ev.event_id = r.event_id;
     ev.tpc = *TPC;
-    ev.n_adj_flashes = AdjOpFlashTime.GetSize();
+    ev.n_adj_flashes = std::count(in_ellipse.begin(), in_ellipse.end(), 1);
     ev.n_candidates = 0;
     ev.has_label1 = 0;
     ev.has_label2 = 0;
     const int idx_target = target_flash_index(AdjOpFlashPE.GetSize(), AdjOpFlashPE, AdjOpFlashPur,
-                                              AdjOpFlashPlane, AdjOpFlashPreselection, target_flash);
+                                              AdjOpFlashPlane, AdjOpFlashPreselection, target_flash, in_ellipse);
     ev.has_target = (idx_target >= 0);
     ev.pass_q_cut = (*Charge > q_cut_low && *Charge < q_cut_high);
     ev.charge = *Charge;

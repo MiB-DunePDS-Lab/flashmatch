@@ -57,8 +57,11 @@ void fm_Offline(){
   TTreeReaderArray<bool>  AdjOpFlashPreselection(treeReader, "AdjOpFlashPreselection");
   TTreeReaderArray<float> MAdjFlashPEperOpDet(treeReader, "AdjOpFlashPEperOpDet");
   TTreeReaderArray<int>   MAdjFlashPlane(treeReader, "AdjOpFlashPlane");
+  TTreeReaderArray<float> MAdjFlashRecoY(treeReader, "AdjOpFlashRecoY");
+  TTreeReaderArray<float> MAdjFlashRecoZ(treeReader, "AdjOpFlashRecoZ");
+  TTreeReaderArray<float> MAdjFlashR(treeReader, "AdjOpFlashR");
 
-  
+
   // --- LikelihoodComputer -----------------------------------------------------
   LikelihoodSetup setup = make_likelihood_computer(mll_conf, sample_conf, geom);
   LikelihoodComputer& likelihood_computer = *setup.computer;
@@ -164,8 +167,11 @@ void fm_Offline(){
     }
 
     int idx_selected_max = -1;
+    const std::vector<char> in_ellipse = adj_ellipse_mask(mll_conf, geom_identifier, *Time, *RecoY, *RecoZ,
+                                                          MAdjFlashPE.GetSize(), MAdjFlashTime, MAdjFlashPlane,
+                                                          MAdjFlashRecoY, MAdjFlashRecoZ, MAdjFlashR);
     const int idx_target = target_flash_index(MAdjFlashPE.GetSize(), MAdjFlashPE, MAdjFlashPur,
-                                              MAdjFlashPlane, AdjOpFlashPreselection, mll_conf.target_flash);
+                                              MAdjFlashPlane, AdjOpFlashPreselection, mll_conf.target_flash, in_ellipse);
     int idx_selected_cheat = -1;
     int idx_selected = -1;
     float max_pe = -10000.;
@@ -174,6 +180,7 @@ void fm_Offline(){
     ClusterTPC tpc_cluster = ClusterTPC(*Charge, *Time, *RecoY, *RecoZ);
 
     for (size_t idx_flash=0; idx_flash<MAdjFlashNegativeLL.GetSize(); idx_flash++){
+      if (!in_ellipse[idx_flash]) continue;
       if (use_preselection && !AdjOpFlashPreselection.At(idx_flash)) continue;
       for(size_t j=0; j<geom.n_opdet; j++) reco_pes[j] = MAdjFlashPEperOpDet.At(idx_flash*geom.n_opdet + j);
 
