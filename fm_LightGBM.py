@@ -13,6 +13,7 @@ produced by the native Python packages.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import re
 from pathlib import Path
@@ -24,6 +25,8 @@ import pandas as pd
 import ROOT
 import shap
 import uproot
+
+ROOT.gROOT.SetBatch(True)
 
 
 # -----------------------------------------------------------------------------
@@ -148,14 +151,39 @@ def add_relative_features(df: pd.DataFrame) -> pd.DataFrame:
     return df
 
 
+def truth_split_keys(events: pd.DataFrame, seed: int = RANDOM_SEED) -> np.ndarray:
+    """Uniform [0, 1) key per event from its rounded true energy and position.
+
+    The same simulated event gets the same key in every sample, so samples that
+    share events also share their train/validation/test assignment.
+    """
+    keys = np.empty(len(events))
+    for i, (e, x, y, z) in enumerate(events[["e_true", "x_true", "y_true", "z_true"]].to_numpy(float)):
+        digest = hashlib.blake2b(f"{seed}:{e:.3f}:{x:.2f}:{y:.2f}:{z:.2f}".encode(), digest_size=8).digest()
+        keys[i] = int.from_bytes(digest, "little") / 2.0**64
+    return keys
+
+
 def split_event_ids(
     event_ids: np.ndarray,
     seed: int = RANDOM_SEED,
+    keys: np.ndarray | None = None,
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
-    """Shuffle event ids and cut them into train/validation/test."""
+    """Cut event ids into train/validation/test.
+
+    Without ``keys``, a seeded shuffle of the ids, cut by count. With ``keys``
+    (one value in [0, 1) per id, see truth_split_keys), each event goes by its key
+    and every subset is ordered by key.
+    """
     fractions_sum = TRAIN_FRACTION + VALIDATION_FRACTION + TEST_FRACTION
     if not np.isclose(fractions_sum, 1.0):
         raise ValueError(f"Split fractions sum to {fractions_sum}, not 1")
+
+    if keys is not None:
+        order = np.argsort(keys, kind="stable")
+        ids, k = np.asarray(event_ids)[order], keys[order]
+        cut_val, cut_test = TRAIN_FRACTION, TRAIN_FRACTION + VALIDATION_FRACTION
+        return ids[k < cut_val], ids[(k >= cut_val) & (k < cut_test)], ids[k >= cut_test]
 
     events = np.random.default_rng(seed).permutation(np.unique(event_ids))
     n_train = int(len(events) * TRAIN_FRACTION)
@@ -206,6 +234,7 @@ def load_context(config_file: Path | str = "./configs/ana_config.json") -> dict:
         "tag": tag,
         "geom_identifier": geom_identifier,
         "anode_x": float(geometry_config["anode_x"]),
+        "split_key": ana_config.get("split_key", "event_id"),
     }
 
 
@@ -246,7 +275,10 @@ def load_dataset(
     df = add_relative_features(df)
     df = validate_input(df)
 
-    split_ids = split_event_ids(events["event_id"].to_numpy(), seed)
+    if context["split_key"] not in ("event_id", "truth"):
+        raise ValueError(f"split_key must be 'event_id' or 'truth', not {context['split_key']!r}")
+    keys = truth_split_keys(events, seed) if context["split_key"] == "truth" else None
+    split_ids = split_event_ids(events["event_id"].to_numpy(), seed, keys)
     data = {"context": context, "df": df, "events": events}
     for name, ids in zip(("train", "validation", "test"), split_ids):
         subset = df[df["event_id"].isin(ids)]

@@ -28,8 +28,8 @@ full_split = fm.split_event_ids
 full_load = fm.load_dataset
 
 
-def reduced_split(event_ids, seed=split_seed):
-    train, validation, test = full_split(event_ids, split_seed)
+def reduced_split(event_ids, seed=split_seed, keys=None):
+    train, validation, test = full_split(event_ids, split_seed, keys)
     return train[:int(len(train) * fraction)], validation[:int(len(validation) * fraction)], test
 
 

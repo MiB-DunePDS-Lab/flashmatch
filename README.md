@@ -67,7 +67,11 @@ Outputs: `.root`, `_classifier_{any,target}.txt`, `_eff_vs_purity.pdf`,
   SolarNuAna's `MatchedOpFlash*` is not used: in cheat mode it is not reset between the
   clusters of an event;
 - optional, feature maker: `close_abs_dt`, `near_dt_min`, `near_dt_max` [us],
-  `hit_exp_threshold` [PE], `min_flash_nhits` (offline NHits cut on candidates, 0 = off).
+  `hit_exp_threshold` [PE], `min_flash_nhits` (offline NHits cut on candidates, 0 = off);
+- optional, ML steps: `split_key`, how events go to train/validation/test (70/15/15):
+  `event_id` (default, seeded shuffle of the event index) or `truth` (by a hash of the rounded
+  true energy and position, so samples that share events share the split and their
+  comparisons are paired).
 
 Sample configs (`configs/<sample>.json`): `input_dir`, `geom_identifier`,
 `fit_trend_low`, `fit_trend_up` (expected-PE range of the trend fits), `trend_thr`
