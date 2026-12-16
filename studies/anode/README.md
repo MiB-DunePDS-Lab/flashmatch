@@ -13,6 +13,7 @@ from the repository root with the Python environment active.
 | `anode_scan.py` | Step 1b (reruns): compares each rerun configuration with the nominal production of files 1-6 |
 | `anode_upstream.py` | Step 2: cascade from true cathode photons to signal OpHits, flash and target; P(hit given photons) per OpDet |
 | `bkg_matched_subset.py` | Step 3: the 100 cm background production (`with_bkg_3hits_v11`) restricted to the events of the 200 cm one |
+| `bkg_steps_plots.py` | Step 3: matching efficiency vs drift of Oracle, GBDT, λ' and max PE for NHits ≥ 6 → 3, v10 → v11 and 100 → 200 cm, all on the same events (thesis-style ROOT figures) |
 | `bkg_ellipse_compare.py` | Step 3: 100 vs 200 cm ellipse after the full offline chain (`studies/nhit/nhit_chain.sh`, run folders in `anode/bkg_ellipse/runs/`) |
 
 Production (gpvm):
