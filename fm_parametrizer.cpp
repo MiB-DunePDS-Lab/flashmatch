@@ -4,6 +4,7 @@
 #include <TH2D.h>
 #include <TF1.h>
 #include <TEfficiency.h>
+#include <TParameter.h>
 #include <TROOT.h>
 #include "Utils.hpp"
 
@@ -108,6 +109,9 @@ void fm_parametrizer(){
   f_par2_trend->Write();
   g_par1->Write();
   g_par2->Write();
+  // Constants the parametrization is valid with, read back by LArSoft's LikelihoodComputer
+  TParameter<double>("trend_thr", sample_conf.trend_thr).Write();
+  TParameter<double>("charge_to_energy", mll_conf.charge_to_energy).Write();
   out_file->Close();
   
   distribution_file->Close();

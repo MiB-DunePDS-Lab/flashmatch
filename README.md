@@ -32,7 +32,9 @@ For convenience, it creates a TTree with the Cluster-Flash infos to be used in t
 **fm_parametrizer:** it fits each expected-PE projection of the *Expected #PE vs Reco #PE*
 plot with a lognormal, then fits the trends of its two parameters (log MPV and sigma)
 versus the expected PE between `fit_trend_low` and `fit_trend_up`. The lognormal is the
-only model.
+only model. The file also stores the sample's `trend_thr` and the `charge_to_energy` of
+`ana_config.json` as `TParameter<double>` objects: the parametrization is valid only with
+them, and LArSoft reads them from the file.
 
 **fm_ana:** This macro computes the loglikelihood on (true)Cluster-(true)Flash pairs and compares it with a random
 matching given by another Cluster with the same Flash.
