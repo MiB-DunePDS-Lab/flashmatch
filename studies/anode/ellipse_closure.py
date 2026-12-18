@@ -29,8 +29,10 @@ def load(run: Path):
         ev = f["event_tree"].arrays(["event_id", "e_true", "x_true", "y_true", "z_true"] + EVENT_COLS, library="pd")
         rows = f["feature_tree"].arrays(["event_id"] + ROW_COLS, library="pd")
     ev["key"] = list(zip(ev.e_true.round(3), ev.x_true.round(2), ev.y_true.round(2), ev.z_true.round(2)))
-    if ev.key.duplicated().any():
-        raise ValueError(f"{run}: duplicated truth keys")
+    dup = ev.key.duplicated(keep=False)
+    if dup.any():
+        print(f"{run.name}: {dup.sum()} rows with a repeated truth key dropped")
+        ev = ev[~dup]
     cand = {i: sorted(zip(*(np.round(g[c].to_numpy(float), 3) for c in ROW_COLS)))
             for i, g in rows.groupby("event_id")}
     return dict(zip(ev.key, ev.to_dict("records"))), cand

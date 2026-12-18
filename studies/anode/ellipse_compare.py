@@ -42,6 +42,9 @@ def family(name: str) -> str:
 
 
 def label(name: str) -> str:
+    base, _, scale = name.partition("_x")
+    if scale:
+        return f"{label(base)} #times{scale}"
     if name.startswith("fixed"):
         r, _, m = name[5:].partition("_m")
         return f"{r} cm" + (f", walls {m}" if m else "")
