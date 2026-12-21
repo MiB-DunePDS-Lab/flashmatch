@@ -93,5 +93,5 @@ EOF
       python studies/anode/ellipse_compare.py "$SCAN" --ref "fixed$BEST_R" --out "$SCAN/compare_ref$BEST_R"
     fi
     ;;
-  *) sed -n '2,17p' "$0"; exit 1 ;;
+  *) awk 'NR > 1 && !/^#/ {exit} NR > 1' "$0"; exit 1 ;;
 esac
