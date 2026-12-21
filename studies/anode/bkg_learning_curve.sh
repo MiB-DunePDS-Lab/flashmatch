@@ -10,6 +10,7 @@
 # Seed 571 at fraction 1.0 is the run itself and is skipped.
 set -euo pipefail
 REPO=$(cd "$(dirname "$0")/../.." && pwd)
+source "$REPO/studies/lib.sh"
 : "${OUT_DIR:?set OUT_DIR}"
 FRACTIONS=${FRACTIONS:-"0.25 0.5 0.75 1.0"}
 SEEDS=${SEEDS:-"571 1"}
@@ -40,17 +41,17 @@ EOF
   echo "done: $run"
 }
 
-pids=(); status=0
+pool_init "$JOBS"
 for src in "$@"; do
   src=$(cd "$src" && pwd)
   for frac in $FRACTIONS; do
     for seed in $SEEDS; do
       [ "$frac" = "1.0" ] && [ "$seed" = "571" ] && continue
-      point "$src" "$frac" "$seed" & pids+=($!)
-      if [ ${#pids[@]} -ge "$JOBS" ]; then wait "${pids[0]}" || status=1; pids=("${pids[@]:1}"); fi
+      pool_run point "$src" "$frac" "$seed"
     done
   done
 done
-for p in ${pids[@]+"${pids[@]}"}; do wait "$p" || status=1; done
+status=0
+pool_wait || status=1
 echo "Learning curve finished (status $status)"
 exit $status

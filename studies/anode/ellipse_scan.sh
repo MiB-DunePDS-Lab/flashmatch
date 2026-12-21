@@ -23,6 +23,7 @@
 set -euo pipefail
 
 REPO=$(cd "$(dirname "$0")/../.." && pwd)
+source "$REPO/studies/lib.sh"
 : "${SCAN_DIR:?set SCAN_DIR}"
 : "${PARAM_DIR:?set PARAM_DIR}"
 SAMPLE_JSON=${SAMPLE_JSON:-$REPO/configs/vd_nuecc_with_bkg_3hits_v11_ellipses200.json}
@@ -83,13 +84,11 @@ done
 if [[ " $STEPS " == *" maker "* ]]; then
   # compile once, so that parallel jobs only load the library
   (cd "$REPO" && root -l -b -q -e '.L fm_maker.cpp+' > /dev/null)
-  pids=(); status=0
+  pool_init "$JOBS"
   for run in "${RUNS[@]}"; do
-    run_maker "$run" & pids+=($!)
-    if [ ${#pids[@]} -ge "$JOBS" ]; then wait "${pids[0]}" || status=1; pids=(${pids[@]+"${pids[@]:1}"}); fi
+    pool_run run_maker "$run"
   done
-  for p in ${pids[@]+"${pids[@]}"}; do wait "$p" || status=1; done
-  [ $status -eq 0 ] || exit 1
+  pool_wait || exit 1
 fi
 
 for run in "${RUNS[@]}"; do

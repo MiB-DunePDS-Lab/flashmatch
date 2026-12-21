@@ -14,6 +14,7 @@
 set -euo pipefail
 
 REPO=$(cd "$(dirname "$0")/../.." && pwd)
+source "$REPO/studies/lib.sh"
 : "${OUT_DIR:?set OUT_DIR}"
 STEPS=${STEPS:-"dist par ana offline maker lgbm mq"}
 JOBS=${JOBS:-3}
@@ -75,11 +76,11 @@ done
 (cd "$REPO" && root -l -b -q -e '.L fm_distributions.cpp++' -e '.L fm_parametrizer.cpp++' -e '.L fm_ana.cpp++' \
    -e '.L fm_Offline.cpp++' -e '.L fm_maker.cpp++' > /dev/null)
 
-pids=(); status=0
+pool_init "$JOBS"
 for run in "${RUNS[@]}"; do
-  (run_chain "$run") & pids+=($!)
-  if [ ${#pids[@]} -ge "$JOBS" ]; then wait "${pids[0]}" || status=1; pids=(${pids[@]+"${pids[@]:1}"}); fi
+  pool_run run_chain "$run"
 done
-for p in ${pids[@]+"${pids[@]}"}; do wait "$p" || status=1; done
+status=0
+pool_wait || status=1
 echo "Chain finished (status $status): ${RUNS[*]}"
 exit $status
