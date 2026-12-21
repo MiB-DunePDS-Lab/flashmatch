@@ -264,6 +264,7 @@ void fm_maker(){
     return in_ellipse[i] && (!use_preselection || AdjOpFlashPreselection.At(i)) && AdjOpFlashNHits.At(i) >= min_flash_nhits;
   };
   if (min_flash_nhits > 0) std::cout << "Offline cut: candidate flashes need NHits >= " << min_flash_nhits << std::endl;
+  if (mll_conf.adj_cathode_only) std::cout << "Offline cut: membrane and end-cap flashes dropped" << std::endl;
   if (!mll_conf.adj_ellipse_r.empty() || mll_conf.adj_ellipse_r_other > 0)
     std::cout << "Offline ellipse: " << mll_conf.adj_ellipse_r.size() << " cathode node(s), membrane/end-cap radius "
               << mll_conf.adj_ellipse_r_other << " cm" << std::endl;

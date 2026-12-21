@@ -78,6 +78,8 @@ Outputs: `.root`, `_classifier_{any,target}.txt`, `_eff_vs_purity.pdf`,
     dT = t_cluster − t_flash, linear in between and constant outside: a radius that depends
     on the drift the pair implies (dT = 0 at the anode).
   - `adj_ellipse_r_other` [cm]: 3D radius for membrane and end-cap flashes (0 = keep them all).
+  - `adj_cathode_only` (true/false, default false): drop every membrane and end-cap flash, so
+    only cathode flashes are candidates. The likelihood is fitted on the cathode OpDets only.
 
   In dune10kt `adj_ellipse_r` applies to every flash.
 - optional, ML steps: `split_key`, how events go to train/validation/test (70/15/15):

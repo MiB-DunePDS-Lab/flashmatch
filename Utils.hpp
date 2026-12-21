@@ -246,6 +246,7 @@ struct MLLConfigs{
   std::vector<float> adj_ellipse_r;     // cathode radius [cm]; one value = fixed, more = at the adj_ellipse_dt nodes
   std::vector<float> adj_ellipse_dt;    // dT = t_cluster - t_flash nodes [us], ascending
   float adj_ellipse_r_other = 0.;       // membrane/end-cap 3D radius [cm] (0 = off)
+  bool adj_cathode_only = false;        // VD: drop every membrane/end-cap flash (plane != 0)
 };
 
 inline MLLConfigs load_ana_config(const std::string &filename){
@@ -284,6 +285,7 @@ inline MLLConfigs load_ana_config(const std::string &filename){
   config.adj_ellipse_r        = j.value("adj_ellipse_r", config.adj_ellipse_r);
   config.adj_ellipse_dt       = j.value("adj_ellipse_dt", config.adj_ellipse_dt);
   config.adj_ellipse_r_other  = j.value("adj_ellipse_r_other", config.adj_ellipse_r_other);
+  config.adj_cathode_only     = j.value("adj_cathode_only", config.adj_cathode_only);
   if (config.adj_ellipse_r.size() > 1 && (config.adj_ellipse_dt.size() != config.adj_ellipse_r.size() ||
       !std::is_sorted(config.adj_ellipse_dt.begin(), config.adj_ellipse_dt.end())))
     throw std::runtime_error("adj_ellipse_dt needs one ascending dT [us] per adj_ellipse_r value");
@@ -320,7 +322,8 @@ inline int target_flash_index(size_t n_flashes, const FloatArray& pe, const Floa
 // it can only shrink the production one. Cathode flashes (plane 0; every flash in dune10kt): Y-Z distance
 // to the cluster at most r(dT), dT = t_cluster - t_flash, r linear in dT between the adj_ellipse_dt nodes
 // and constant outside them. VD membrane (planes 1, 2) and end-cap (3, 4) flashes: 3D distance at most
-// adj_ellipse_r_other, using SolarNuAna's R = sqrt(dX^2 + dZ^2) (membranes) or sqrt(dX^2 + dY^2) (end caps).
+// adj_ellipse_r_other, using SolarNuAna's R = sqrt(dX^2 + dZ^2) (membranes) or sqrt(dX^2 + dY^2) (end caps),
+// or all dropped with adj_cathode_only.
 inline float adj_ellipse_radius(const MLLConfigs& c, float dt){
   const std::vector<float>& r = c.adj_ellipse_r;
   const std::vector<float>& t = c.adj_ellipse_dt;
@@ -343,6 +346,8 @@ inline std::vector<char> adj_ellipse_mask(const MLLConfigs& c, const std::string
       const float rad = adj_ellipse_radius(c, cluster_time - time[i]);
       inside[i] = dy*dy + dz*dz <= rad*rad;
     }
+    else if (c.adj_cathode_only)
+      inside[i] = 0;
     else if (c.adj_ellipse_r_other > 0){
       const float d = (plane[i] == 1 || plane[i] == 2) ? dy : dz;
       inside[i] = r[i]*r[i] + d*d <= c.adj_ellipse_r_other*c.adj_ellipse_r_other;
