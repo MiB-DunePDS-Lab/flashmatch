@@ -12,7 +12,9 @@ no preselection) for the nominal 100 cm and a 200 cm ellipse, with the number of
 plane-0 candidates per cluster.
 
 Usage (from the repository root, ~/CERN/env active):
-    python studies/anode/anode_centroid.py [--inputs DIR] [--out DIR]
+    python studies/anode/anode_centroid.py [--inputs DIR] [--out DIR] [--points R:N ...]
+--points adds the adjacent fraction and candidates for each plane-0 ellipse radius R [cm]
+and NHits cut N.
 """
 
 from __future__ import annotations
@@ -69,7 +71,10 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--inputs", type=Path, default=A.DEFAULT_INPUTS)
     parser.add_argument("--out", type=Path, default=A.DATA / "centroid")
+    parser.add_argument("--points", nargs="*", default=[], metavar="R:N",
+                        help="extra adjacency points: plane-0 ellipse radius [cm] and NHits cut")
     args = parser.parse_args()
+    points = [tuple(int(v) for v in p.split(":")) for p in args.points]
     args.out.mkdir(parents=True, exist_ok=True)
 
     truth, clus, cfg, t_drift = A.prepare(args.inputs, tuple(PAIRS))
@@ -83,12 +88,12 @@ def main():
             lines.append(f"nominal estimator vs stored OpFlashY/Z: max |difference| = {dev:.3g} cm")
         t = ak.with_field(ak.with_field(truth, ny, "OpFlashY"), nz, "OpFlashZ")
         res = {}
-        for r in (None, 200):
-            df = A.classify(t, clus, cfg, t_drift, semi_axis=r)
+        for r, nmin in [(None, None), (200, None)] + points:
+            df = A.classify(t, clus, cfg, t_drift, semi_axis=r, min_nhit=nmin)
             df = df[df.has_cluster].copy()
             df["drift"] = A.anode_drift(df)
-            res[r] = df
-        df = res[None]
+            res[(r, nmin)] = df
+        df = res[(None, None)]
         d = df[df.best_pe.notna()]
         idx = np.digitize(d.drift, RES_BINS) - 1
         wy = [half_width((d.best_y - d.y_true)[idx == i].to_numpy()) for i in range(len(RES_BINS) - 1)]
@@ -98,8 +103,9 @@ def main():
         results[name] = (wy, wz, cov)
         lines.append(f"{name:26s} flash Y/Z half-width [cm] by drift bin {RES_BINS.tolist()}: "
                      + " ".join(f"{a:.0f}/{b:.0f}" for a, b in zip(wy, wz)))
-        for r, (c_all, c_an, n_c) in cov.items():
-            lines.append(f"{'':26s} ellipse {r or 100:3d} cm: adjacent signal flash {c_all:.3f}, drift<100 {c_an:.3f}, "
+        for (r, nmin), (c_all, c_an, n_c) in cov.items():
+            cut = f", NHits >= {nmin}" if nmin else ""
+            lines.append(f"{'':26s} ellipse {r or 100:3d} cm{cut}: adjacent signal flash {c_all:.3f}, drift<100 {c_an:.3f}, "
                          f"plane-0 candidates/cluster {n_c:.2f}")
 
     (args.out / "anode_centroid_summary.txt").write_text("\n".join(lines) + "\n")

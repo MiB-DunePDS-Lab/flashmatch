@@ -19,6 +19,7 @@ Usage (repo root, ~/CERN/env active):
 from __future__ import annotations
 
 import argparse
+import re
 from pathlib import Path
 
 import numpy as np
@@ -33,15 +34,22 @@ PANELS = ["oracle_any", "model_any", "nll_any", "maxpe_any", "clf95", "clf99"]
 FAMILY_COLORS = {"fixed": "#0072B2", "drift": "#D55E00", "other": "#555555"}
 MARKERS = (21, 22, 23, 33, 34, 29, 25, 26, 32, 27, 28, 24, 30, 46, 47)
 DRIFT_BINS = (0, 100, 200, 300, 400, 500, 650)
+CATHODE = re.compile(r"r(\d+)_n(\d+)$")  # studies/defaults: cathode radius, NHits cut; NHits >= 3 is the fixed curve
 
 
 def family(name: str) -> str:
+    m = CATHODE.match(name)
+    if m:
+        return "fixed" if m.group(2) == "3" else "other"
     if name.startswith("fixed") and "_m" not in name:
         return "fixed"
     return "drift" if name.startswith(("lin", "opt")) else "other"
 
 
 def label(name: str) -> str:
+    m = CATHODE.match(name)
+    if m:
+        return f"{m.group(1)} cm" + (f", NHits #geq {m.group(2)}" if m.group(2) != "3" else "")
     base, _, scale = name.partition("_x")
     if scale:
         return f"{label(base)} #times{scale}"
