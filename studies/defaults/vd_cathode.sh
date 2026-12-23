@@ -5,14 +5,17 @@
 #   mll       mll_scan.py on every run, all events (and the test split in mll_test/)
 #   clf       full chain (LightGBM, match quality) of the runs named in $CLF, then 3 more seeds
 #   compare   ellipse_compare.py (classifier, test split) against $REF and, if set, $BEST
+# SAMPLE selects another production (the flash-parameter reruns); the parametrizer stays the
+# 400 cm one, as LArSoft reads a single set of likelihood inputs.
 #
 # Usage:  studies/defaults/vd_cathode.sh STAGE
 #         CLF="r100_n3 r200_n3" studies/defaults/vd_cathode.sh clf
+#         SAMPLE=configs/X.json SCAN=... RADII="200 300" NHITS=6 studies/defaults/vd_cathode.sh lambda
 set -euo pipefail
 
 REPO=$(cd "$(dirname "$0")/../.." && pwd)
 A=/Users/federico/PhD/LowEnergy/flashmatch/data/vd_testing_MLL_FM/anode
-SAMPLE=$REPO/configs/vd_nuecc_with_bkg_3hits_v11_ellipses400.json
+SAMPLE=${SAMPLE:-$REPO/configs/vd_nuecc_with_bkg_3hits_v11_ellipses400.json}
 BASE=$A/bkg_ellipse/runs_truthsplit/with_bkg_3hits_v11_ellipses400
 SCAN=${SCAN:-$A/defaults/vd_cathode}
 RADII=${RADII:-"100 125 150 175 200 250 300 400"}
